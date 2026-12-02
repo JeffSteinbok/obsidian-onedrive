@@ -76,6 +76,22 @@ describe('SyncStateManager', () => {
 	});
 
 	describe('file state operations', () => {
+		it.each([
+			'file:/Users/example/outside.md',
+			'file:///Users/example/outside.md',
+			'FILE:///C:/Users/example/outside.md',
+			'file://server/share/outside.md',
+		])('does not track or index an external file URI: %s', (path) => {
+			const insidePath = 'notes/inside.md';
+			const insideState = makeFileState(insidePath, { oneDriveId: 'shared-id' });
+			stateManager.setFileState(insidePath, insideState);
+			stateManager.setFileState(path, makeFileState(path, { oneDriveId: 'shared-id' }));
+
+			expect(stateManager.getTrackedPaths()).toEqual([insidePath]);
+			expect(stateManager.getPathByOneDriveId('shared-id')).toBe(insidePath);
+			expect(stateManager.prepareForSave().fileStates).toEqual([[insidePath, insideState]]);
+		});
+
 		it('should set and get file state', () => {
 			const state = makeFileState('test.md');
 			stateManager.setFileState('test.md', state);
@@ -206,6 +222,30 @@ describe('SyncStateManager', () => {
 	});
 
 	describe('serialization', () => {
+		it('drops legacy external paths before repairing duplicate remote IDs', () => {
+			const openPath = 'file:/Users/example/outside.md';
+			const closedPath = 'file:///Users/example/closed.md';
+			const insidePath = 'notes/inside.md';
+			const insideState = makeFileState(insidePath, { oneDriveId: 'shared-id' });
+			stateManager.loadState({
+				lastSyncTime: 123456,
+				deltaLink: 'delta',
+				fileStates: [
+					[insidePath, insideState],
+					[openPath, makeFileState(openPath, { oneDriveId: 'shared-id' })],
+					[closedPath, makeFileState(closedPath, { oneDriveId: undefined })],
+				],
+			});
+
+			expect(stateManager.getTrackedPaths()).toEqual([insidePath]);
+			expect(stateManager.getPathByOneDriveId('shared-id')).toBe(insidePath);
+			expect(stateManager.prepareForSave()).toMatchObject({
+				lastSyncTime: 123456,
+				deltaLink: 'delta',
+				fileStates: [[insidePath, insideState]],
+			});
+		});
+
 		it('should serialize state via prepareForSave', () => {
 			stateManager.setLastSyncTime(123456);
 			stateManager.setDeltaLink('delta-link');
