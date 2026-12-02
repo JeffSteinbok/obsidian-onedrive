@@ -87,6 +87,7 @@ import {
 	getParentPath,
 	stripGraphPrefix,
 	isPathWithinRoot,
+	isVaultRelativePath,
 	shouldSyncVaultPath,
 	getAllSyncableConfigPaths,
 	isConflictCopyPath,
@@ -739,7 +740,7 @@ export class SyncEngine {
 		// gap is the fingerprint of silent delete drops (e.g. Graph delta
 		// collapse hiding deletes that happened on another device).
 		const trackedCount = this.stateManager.getTrackedPaths().length;
-		const vaultCount = this.app.vault.getFiles().length;
+		const vaultCount = this.app.vault.getFiles().filter((file) => isVaultRelativePath(file.path)).length;
 		const drift = vaultCount - trackedCount;
 		logger.info(
 			`Inventory: vaultFiles=${vaultCount} trackedStates=${trackedCount} drift=${drift >= 0 ? '+' : ''}${drift}`
@@ -760,6 +761,17 @@ export class SyncEngine {
 	 * In pull-only mode, returns empty changes (local edits are not uploaded).
 	 */
 	private async gatherLocalChanges(ignoreMatchers: RegExp[]): Promise<LocalChangesResult> {
+		const externalPaths: string[] = [];
+		const allLocalChanges = this.eventManager.getDirtyFiles().filter((change) => {
+			if (isVaultRelativePath(change.path) &&
+				(change.oldPath === undefined || isVaultRelativePath(change.oldPath))) return true;
+			externalPaths.push(change.path);
+			return false;
+		});
+		if (externalPaths.length > 0) {
+			this.eventManager.removeDirtyPaths(externalPaths);
+		}
+
 		// In pull-only mode, skip all local change detection — we only download
 		if (this.isPullOnlyMode()) {
 			logger.info('Pull-only mode: skipping local change detection');
@@ -772,7 +784,6 @@ export class SyncEngine {
 			};
 		}
 
-		const allLocalChanges = this.eventManager.getDirtyFiles();
 		const ignoredLocalPaths: string[] = [];
 		const folderChanges: LocalChange[] = [];
 		const localChanges = allLocalChanges.filter((change) => {
@@ -908,6 +919,10 @@ export class SyncEngine {
 		for (const path of this.stateManager.getTrackedPaths()) {
 			if (dirtyPaths.has(path)) continue;
 			if (this.stateManager.getFileState(path)?.oneDriveId) continue;
+			if (!isVaultRelativePath(path)) {
+				this.stateManager.removeFileState(path);
+				continue;
+			}
 			if (!this.shouldSyncPath(path)) continue;
 			if (this.shouldIgnorePath(path, ignoreMatchers)) continue;
 
@@ -960,6 +975,7 @@ export class SyncEngine {
 		const changes: LocalChange[] = [];
 		for (const file of this.app.vault.getFiles()) {
 			const path = file.path;
+			if (!isVaultRelativePath(path)) continue;
 			if (queuedPaths.has(path)) continue;
 			if (!this.shouldSyncPath(path)) continue;
 			if (this.shouldIgnorePath(path, ignoreMatchers)) continue;
@@ -1410,6 +1426,7 @@ export class SyncEngine {
 		let localOnlyCount = 0;
 		for (const file of this.app.vault.getFiles()) {
 			const path = file.path;
+			if (!isVaultRelativePath(path)) continue;
 			if (remoteCoveredPaths.has(path)) continue;
 			if (!this.shouldSyncPath(path)) continue;
 			if (this.shouldIgnorePath(path, ignoreMatchers)) continue;
@@ -3120,7 +3137,7 @@ export class SyncEngine {
 		const localByPath = new Map<string, { size: number }>(
 			this.app.vault
 				.getFiles()
-				.filter((file) => inScope(file.path))
+				.filter((file) => isVaultRelativePath(file.path) && inScope(file.path))
 				.map((file) => [file.path, { size: file.stat.size }])
 		);
 		const adapter = this.app.vault.adapter;
