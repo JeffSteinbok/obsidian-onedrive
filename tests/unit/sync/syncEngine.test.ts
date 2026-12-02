@@ -220,16 +220,17 @@ describe('SyncEngine', () => {
 	it.each([true, false])('ignores external files in vault listings and stale retries (first sync: %s)', async (firstSync) => {
 		const openPath = 'file:/Users/example/open.md';
 		const closedPath = 'file:/Users/example/closed.md';
-		if (!firstSync) {
-			stateManager.setLastSyncTime(Date.now());
-			stateManager.setDeltaLink('previous-delta', true);
-		}
-		stateManager.setFileState(closedPath, {
-			path: closedPath,
-			size: 100,
-			localMtime: 0,
-			remoteModifiedTime: 0,
-			remoteHash: '',
+		stateManager.loadState({
+			lastSyncTime: firstSync ? 0 : Date.now(),
+			deltaLink: firstSync ? undefined : 'previous-delta',
+			deltaLinkScoped: !firstSync,
+			fileStates: [[closedPath, {
+				path: closedPath,
+				size: 100,
+				localMtime: 0,
+				remoteModifiedTime: 0,
+				remoteHash: '',
+			}]],
 		});
 		const openFile = makeTFile(openPath, 100);
 		mockApp.vault.getFiles.mockReturnValue([openFile]);

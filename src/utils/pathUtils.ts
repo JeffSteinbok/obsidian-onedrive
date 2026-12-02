@@ -9,6 +9,11 @@ export function normalizePath(path: string): string {
 	return path.replace(/\\/g, '/');
 }
 
+/** Obsidian uses file: URIs for files opened outside the vault. */
+export function isExternalFileUri(path: string): boolean {
+	return /^file:/i.test(path);
+}
+
 /**
  * Obsidian represents external files as file: URIs. Sync operates on
  * vault-relative paths, which also rules out absolute paths and traversal.
@@ -17,7 +22,8 @@ export function isVaultRelativePath(path: string): boolean {
 	const normalized = normalizePath(path);
 	return normalized.length > 0 &&
 		!normalized.startsWith('/') &&
-		!/^(?:file:|[a-z]:)/i.test(normalized) &&
+		!isExternalFileUri(normalized) &&
+		!/^[a-z]:/i.test(normalized) &&
 		!normalized.split('/').includes('..');
 }
 
