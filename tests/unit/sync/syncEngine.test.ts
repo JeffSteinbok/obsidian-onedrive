@@ -217,6 +217,42 @@ describe('SyncEngine', () => {
 		);
 	});
 
+	it.each([true, false])('ignores external files in vault listings and stale retries (first sync: %s)', async (firstSync) => {
+		const openPath = 'file:/Users/example/open.md';
+		const closedPath = 'file:/Users/example/closed.md';
+		if (!firstSync) {
+			stateManager.setLastSyncTime(Date.now());
+			stateManager.setDeltaLink('previous-delta', true);
+		}
+		stateManager.setFileState(closedPath, {
+			path: closedPath,
+			size: 100,
+			localMtime: 0,
+			remoteModifiedTime: 0,
+			remoteHash: '',
+		});
+		const openFile = makeTFile(openPath, 100);
+		mockApp.vault.getFiles.mockReturnValue([openFile]);
+		mockApp.vault.getAbstractFileByPath.mockImplementation((path: string) =>
+			path === openPath ? openFile : null
+		);
+		mockEventManager.getDirtyFiles.mockReturnValue([
+			{ path: closedPath, type: LocalChangeType.MODIFY },
+			{ path: 'renamed.md', oldPath: openPath, type: LocalChangeType.RENAME },
+		]);
+
+		await syncEngine.performSync();
+
+		expect(mockEventManager.removeDirtyPaths).toHaveBeenCalledWith([closedPath, 'renamed.md']);
+		expect(stateManager.getFileState(closedPath)).toBeUndefined();
+		expect(mockApp.vault.readBinary).not.toHaveBeenCalled();
+		expect(mockFileOps.uploadFile).not.toHaveBeenCalled();
+		expect(mockFileOps.moveFile).not.toHaveBeenCalled();
+		expect(mockFileOps.deleteFile).not.toHaveBeenCalled();
+		expect(mockEventManager.addDirtyFile).not.toHaveBeenCalled();
+		expect(stateManager.getDeltaLink()).toBe('delta-link-1');
+	});
+
 	it('does not perform any operations when there are no changes', async () => {
 		stateManager.setLastSyncTime(Date.now());
 

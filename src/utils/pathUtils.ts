@@ -10,6 +10,18 @@ export function normalizePath(path: string): string {
 }
 
 /**
+ * Obsidian represents external files as file: URIs. Sync operates on
+ * vault-relative paths, which also rules out absolute paths and traversal.
+ */
+export function isVaultRelativePath(path: string): boolean {
+	const normalized = normalizePath(path);
+	return normalized.length > 0 &&
+		!normalized.startsWith('/') &&
+		!/^(?:file:|[a-z]:)/i.test(normalized) &&
+		!normalized.split('/').includes('..');
+}
+
+/**
  * Join path segments with forward slashes
  */
 export function joinPath(...segments: string[]): string {

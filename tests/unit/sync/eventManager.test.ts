@@ -70,6 +70,32 @@ describe('EventManager', () => {
 	});
 
 	describe('dirty file tracking', () => {
+		it.each([
+			'file:/Users/example/outside.md',
+			'file:///Users/example/outside.md',
+			'/Users/example/outside.md',
+			'C:/Users/example/outside.md',
+			'../outside.md',
+		])('ignores external events and retries for %s', async (path) => {
+			eventManager.startListening();
+			const file = makeTFile(path, 100);
+			eventCallbacks.create(file);
+			eventCallbacks.modify(file);
+			eventCallbacks.delete(file);
+			eventCallbacks.rename(file, 'inside.md');
+			eventCallbacks.rename(makeTFile('inside.md', 100), path);
+			eventManager.addDirtyFile(path, 'modify');
+			eventManager.requeueChanges([
+				{ path, type: LocalChangeType.MODIFY },
+				{ path: 'inside.md', oldPath: path, type: LocalChangeType.RENAME },
+			]);
+
+			await vi.runOnlyPendingTimersAsync();
+
+			expect(eventManager.getDirtyFiles()).toEqual([]);
+			expect(onSyncTriggered).not.toHaveBeenCalled();
+		});
+
 		it('adds modify events to dirty files', () => {
 			eventManager.startListening();
 			const file = makeTFile('test.md', 100);
