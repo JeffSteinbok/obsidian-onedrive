@@ -752,6 +752,10 @@ describe('SyncEngine', () => {
 			{ remoteRoot: '/remote/root' }
 		);
 
+		mockFileOps.downloadFile.mockRejectedValueOnce(new Error('Could not preserve remote copy'));
+		await duplicateEngine.performSync();
+		expect(mockFileOps.uploadFile).not.toHaveBeenCalled();
+
 		await duplicateEngine.performSync();
 
 		expect(mockFileOps.downloadFile).toHaveBeenCalledWith('remote-id');
@@ -2163,6 +2167,96 @@ describe('SyncEngine large-delete circuit breaker', () => {
 		mockClient.getDelta.mockResolvedValue({ items: deletes, deltaLink: 'next-delta' });
 	}
 
+	it.each([
+		{ label: 'old local file present', path: 'A.md', present: true },
+		{ label: 'tracked file absent', path: 'A.md', present: false },
+		{ label: 'tracked config file absent', path: '.obsidian/hotkeys.json', present: false },
+	])('retries the failed remote download with $label (#211)', async ({ path, present }) => {
+		mockApp.vault.adapter.list.mockResolvedValue({ files: [], folders: [] });
+		mockApp.vault.adapter.stat.mockResolvedValue(null);
+		const handler = vi.fn().mockResolvedValue('cancel');
+		const engine = makeEngine(1, handler);
+		stateManager.setLastSyncTime(1);
+		stateManager.setDeltaLink('prev-delta', true);
+		stateManager.setFileState(path, {
+			path,
+			localMtime: 1,
+			remoteHash: 'old-hash',
+			size: 10,
+			remoteModifiedTime: 1,
+			oneDriveId: 'a-id',
+		});
+		mockApp.vault.getAbstractFileByPath.mockReturnValue(present ? makeTFile(path, 10, 1) : null);
+		mockApp.vault.adapter.exists.mockImplementation(async (candidate: string) => present && candidate === path);
+		mockEventManager.addDirtyFile.mockImplementation((dirtyPath, type) => {
+			mockEventManager.getDirtyFiles.mockReturnValue([{ path: dirtyPath, type }]);
+		});
+		const item = makeRemoteFile(path, { id: 'a-id' });
+		const isConfig = path.startsWith('.obsidian/');
+		stateManager.setObsidianDeltaLink('prev-config-delta');
+		mockClient.getDelta.mockImplementation(async (cursor?: string, _root?: string, subPath?: string) => ({
+			items: isConfig === !!subPath && cursor === (subPath ? 'prev-config-delta' : 'prev-delta') ? [item] : [],
+			deltaLink: subPath ? 'next-config-delta' : 'next-delta',
+		}));
+		const newContent = new Uint8Array([1, 2, 3]).buffer;
+		mockFileOps.downloadFile.mockRejectedValueOnce(new Error('Download unavailable'));
+		mockFileOps.downloadFile.mockResolvedValue(newContent);
+
+		await engine.performSync();
+		expect(mockFileOps.downloadFile).toHaveBeenCalledWith('a-id');
+		expect(mockApp.vault.adapter.writeBinary).not.toHaveBeenCalled();
+		await engine.performSync();
+
+		expect(mockFileOps.uploadFile).not.toHaveBeenCalled();
+		expect(mockFileOps.deleteFile).not.toHaveBeenCalled();
+		expect(mockApp.vault.adapter.writeBinary).toHaveBeenCalledWith(path, newContent);
+		expect(mockEventManager.addDirtyFile).not.toHaveBeenCalled();
+		expect(handler).not.toHaveBeenCalled();
+		expect(stateManager.getDeltaLink()).toBe('next-delta');
+	});
+
+	it('checks the warning before deleting a folder remotely (#211)', async () => {
+		const handler = vi.fn().mockResolvedValue('cancel');
+		const engine = makeEngine(1, handler);
+		stateManager.setLastSyncTime(1);
+		stateManager.setFolderState('folder-id', 'Old');
+		mockApp.vault.adapter.list.mockResolvedValue({ files: [], folders: [] });
+		mockEventManager.getDirtyFiles.mockReturnValue([{ path: 'Old', type: LocalChangeType.FOLDER_DELETE }]);
+
+		await engine.performSync();
+
+		expect(handler).toHaveBeenCalledWith(expect.objectContaining({ sampleRemoteDeletes: ['Old'] }));
+		expect(mockFileOps.deleteFile).not.toHaveBeenCalled();
+	});
+
+	it('counts config folder pruning in the same warning as the file deletion (#211)', async () => {
+		const handler = vi.fn().mockResolvedValue('cancel');
+		const engine = makeEngine(2, handler);
+		const folder = '.obsidian/plugins/example';
+		const path = `${folder}/main.js`;
+		stateManager.setLastSyncTime(1);
+		stateManager.setFolderState('folder-id', folder);
+		stateManager.setFileState(path, {
+			path,
+			localMtime: 1,
+			remoteHash: 'hash',
+			size: 10,
+			remoteModifiedTime: 1,
+			oneDriveId: 'main-id',
+		});
+		mockApp.vault.adapter.list.mockResolvedValue({ files: [], folders: [] });
+		mockApp.vault.adapter.stat.mockResolvedValue(null);
+		mockEventManager.getDirtyFiles.mockReturnValue([{ path, type: LocalChangeType.DELETE }]);
+
+		await engine.performSync();
+
+		expect(handler).toHaveBeenCalledWith(expect.objectContaining({
+			remoteDeleteCount: 2,
+			sampleRemoteDeletes: [folder, path],
+		}));
+		expect(mockFileOps.deleteFile).not.toHaveBeenCalled();
+	});
+
 	it('does not warn when delete count is below the threshold', async () => {
 		const handler = vi.fn();
 		const engine = makeEngine(10, handler);
@@ -3329,8 +3423,8 @@ describe('SyncEngine error handling', () => {
 		const engine = makeEngine();
 
 		await expect(engine.performSync()).resolves.toBeUndefined();
-		expect(stateManager.getDeltaLink()).toBe('delta-2');
-		expect(mockEventManager.addDirtyFile).toHaveBeenCalledWith('notes/new.md', 'modify');
+		expect(stateManager.getDeltaLink()).toBeUndefined();
+		expect(mockEventManager.addDirtyFile).not.toHaveBeenCalled();
 		expect(trackingNotice.calls).toContainEqual([
 			'OneDrive sync: 0 files synced; 1 file will retry automatically (0 locked/deferred)',
 			undefined,

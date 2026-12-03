@@ -122,6 +122,7 @@ interface LocalChangesResult {
 	localChanges: LocalChange[];
 	folderChanges: LocalChange[];
 	ignoredCount: number;
+	scannedDeletes: ReadonlySet<string>;
 }
 
 /**
@@ -182,6 +183,7 @@ interface SyncExecutionResult {
 	failedPaths: string[];
 	deferredPaths: string[];
 	missingUploadPaths: Set<string>;
+	remoteRetryPaths: Set<string>;
 }
 
 class UploadSourceMissingError extends Error {}
@@ -497,7 +499,7 @@ export class SyncEngine {
 			// Phase 1: Collect local dirty files, filtering out .syncIgnore matches
 			const ignoreMatchers = await this.loadIgnoreMatchers();
 			const isFirstSync = this.stateManager.isFirstSync();
-			const { localChanges, folderChanges } = await this.gatherLocalChanges(ignoreMatchers);
+			const { localChanges, folderChanges, scannedDeletes } = await this.gatherLocalChanges(ignoreMatchers);
 
 			// Phase 2: Fetch remote delta changes from OneDrive, expand folder
 			// deletes into per-file deletes, and filter by sync scope
@@ -538,7 +540,8 @@ export class SyncEngine {
 				plannableRemoteChanges,
 				isFirstSync,
 				reenteredFolders,
-				configPathEntering
+				configPathEntering,
+				scannedDeletes
 			);
 
 			// On first sync the dirty queue is empty, so walk the vault and add
@@ -552,24 +555,33 @@ export class SyncEngine {
 				logger.debug(`  Op: ${op.direction} ${op.path}`);
 			}
 
-			// Circuit breaker: if a non-first sync would delete a large number
-			// of files, pause and ask the user before proceeding
-			if (!isFirstSync) {
-				const decision = await this.maybeWarnLargeDeletes(operations);
-				if (decision === 'cancel' || decision === 'disable') {
-					logger.warn(
-						`Sync aborted by user (${decision}) due to large delete count. ` +
-							`Delta cursors not advanced; the same plan will be re-evaluated next sync.`
+			const configFoldersToPrune = await this.planRemoteConfigFolderPruning(operations, comparisonFailures);
+			const remoteFolderDeletes = folderChanges
+				.filter((change) => change.type === LocalChangeType.FOLDER_DELETE && !this.folderContainsExclusion(change.path))
+				.flatMap(({ path }) => [
+					path,
+					...this.stateManager.getFileStatesUnderFolder(path)
+						.filter(({ state }) => state.oneDriveId)
+						.map((entry) => entry.path),
+				]);
+			const decision = await this.maybeWarnLargeDeletes(
+				operations,
+				[...remoteFolderDeletes, ...configFoldersToPrune.keys()],
+				isFirstSync
+			);
+			if (decision === 'cancel' || decision === 'disable') {
+				logger.warn(
+					`Sync aborted by user (${decision}) due to large delete count. ` +
+						`Delta cursors not advanced; the same plan will be re-evaluated next sync.`
+				);
+				if (this.shouldNotifyError()) {
+					new Notice(
+						decision === 'disable'
+							? t('notices.sync.disabledAfterLargeDelete')
+							: t('notices.sync.cancelledAfterLargeDelete')
 					);
-					if (this.shouldNotifyError()) {
-						new Notice(
-							decision === 'disable'
-								? t('notices.sync.disabledAfterLargeDelete')
-								: t('notices.sync.cancelledAfterLargeDelete')
-						);
-					}
-					return;
 				}
+				return;
 			}
 
 			const completedScope = copySyncScope(this.currentSyncScope());
@@ -603,7 +615,8 @@ export class SyncEngine {
 
 			// Phase 4: Execute all planned sync operations with progress tracking
 			const {
-				completed, downloadedPaths, conflictedPaths, failedPaths, deferredPaths, missingUploadPaths,
+				completed, downloadedPaths, conflictedPaths, failedPaths, deferredPaths,
+				missingUploadPaths, remoteRetryPaths,
 			} = await this.executeSyncOperations(operations, progress);
 
 			// Clean up empty folders left behind by folder-delete expansion
@@ -618,7 +631,7 @@ export class SyncEngine {
 			// Prune remote config folders (.obsidian/plugins/*) left empty
 			// after local-driven file deletes. Config folders don't fire
 			// TFolder vault events, so processFolderChanges won't catch them.
-			await this.pruneEmptyRemoteConfigFolders(operations, comparisonFailures);
+			await this.pruneEmptyRemoteConfigFolders(configFoldersToPrune, remoteRetryPaths);
 
 			// Phase 5: Finalize — store delta cursors so next sync starts where
 			// this one left off, clear the dirty queue, re-mark conflicts
@@ -635,11 +648,15 @@ export class SyncEngine {
 				completedScope.config = this.stateManager.getDeviceSyncScope()?.config;
 			}
 			this.stateManager.setDeviceSyncScope(completedScope);
-			this.stateManager.setDeltaLink(deltaResponse.deltaLink, true);
-			if (obsidianDeltaResponse) {
-				this.stateManager.setObsidianDeltaLink(obsidianDeltaResponse.deltaLink);
+			// Replay the delta after a remote-side failure. The tracked hash is
+			// updated only after a successful download, so the planner can retry it.
+			if (remoteRetryPaths.size === 0) {
+				this.stateManager.setDeltaLink(deltaResponse.deltaLink, true);
+				if (obsidianDeltaResponse) {
+					this.stateManager.setObsidianDeltaLink(obsidianDeltaResponse.deltaLink);
+				}
+				this.stateManager.setLastSyncTime(Date.now());
 			}
-			this.stateManager.setLastSyncTime(Date.now());
 
 			if (failedPaths.length === 0 && conflictedPaths.length === 0) {
 				this.eventManager.clearDirtyFiles();
@@ -659,7 +676,9 @@ export class SyncEngine {
 					this.eventManager.removeDirtyPaths(cleanPaths);
 				}
 				for (const path of failedPaths) {
-					if (!missingUploadPaths.has(path)) this.eventManager.addDirtyFile(path, 'modify');
+					if (!missingUploadPaths.has(path) && !remoteRetryPaths.has(path)) {
+						this.eventManager.addDirtyFile(path, 'modify');
+					}
 				}
 				for (const path of conflictedPaths) {
 					this.eventManager.addDirtyFile(path, 'modify');
@@ -781,6 +800,7 @@ export class SyncEngine {
 				localChanges: [],
 				folderChanges: [],
 				ignoredCount: 0,
+				scannedDeletes: new Set(),
 			};
 		}
 
@@ -891,6 +911,9 @@ export class SyncEngine {
 			localChanges,
 			folderChanges,
 			ignoredCount: ignoredLocalPaths.length,
+			scannedDeletes: new Set(configChanges
+				.filter((change) => change.type === LocalChangeType.DELETE)
+				.map((change) => change.path)),
 		};
 	}
 
@@ -1517,6 +1540,13 @@ export class SyncEngine {
 					.filter((failure) => failure.error instanceof UploadSourceMissingError)
 					.map((failure) => failure.operation.path)
 			),
+			remoteRetryPaths: new Set(failures
+				.filter(({ operation }) =>
+					operation.direction === SyncDirection.DOWNLOAD ||
+					operation.direction === SyncDirection.CONFLICT ||
+					operation.preserveRemoteCopyAt !== undefined
+				)
+				.map(({ operation }) => operation.path)),
 			deferredPaths: failures
 				.filter((failure) => failure.deferrable)
 				.map((failure) => failure.operation.path),
@@ -1535,39 +1565,43 @@ export class SyncEngine {
 	 *   - 'disable': same as cancel; caller has also been asked to disable the
 	 *                plugin via the handler.
 	 */
-	private async maybeWarnLargeDeletes(operations: SyncOperation[]): Promise<LargeDeleteDecision> {
+	private async maybeWarnLargeDeletes(
+		operations: SyncOperation[],
+		remoteFolderDeletes: string[],
+		isFirstSync: boolean
+	): Promise<LargeDeleteDecision> {
 		const threshold = Math.max(0, Math.floor(this.getLargeDeleteThreshold() || 0));
 		if (threshold <= 0 || !this.largeDeleteWarningHandler) return 'proceed';
 
 		const localDeletes: string[] = []; // remote-driven local deletes (data-loss risk)
-		const remoteDeletes: string[] = []; // local-driven remote deletes
+		const remoteDeletes = new Set(remoteFolderDeletes);
 		for (const op of operations) {
-			if (op.direction === SyncDirection.DOWNLOAD && op.remoteState === undefined) {
+			if (!isFirstSync && op.direction === SyncDirection.DOWNLOAD && op.remoteState === undefined) {
 				localDeletes.push(op.path);
 			} else if (
 				op.direction === SyncDirection.UPLOAD &&
 				op.localState === undefined &&
 				op.remoteState !== undefined
 			) {
-				remoteDeletes.push(op.path);
+				remoteDeletes.add(op.path);
 			}
 		}
 
-		const total = localDeletes.length + remoteDeletes.length;
+		const total = localDeletes.length + remoteDeletes.size;
 		if (total < threshold) return 'proceed';
 
 		logger.warn(
-			`Large delete detected: ${localDeletes.length} local + ${remoteDeletes.length} remote ` +
+			`Large delete detected: ${localDeletes.length} local + ${remoteDeletes.size} remote ` +
 				`(threshold ${threshold}). Asking user before proceeding.`
 		);
 
 		try {
 			return await this.largeDeleteWarningHandler({
 				localDeleteCount: localDeletes.length,
-				remoteDeleteCount: remoteDeletes.length,
+				remoteDeleteCount: remoteDeletes.size,
 				threshold,
 				sampleLocalDeletes: localDeletes.slice(0, 10),
-				sampleRemoteDeletes: remoteDeletes.slice(0, 10),
+				sampleRemoteDeletes: [...remoteDeletes].slice(0, 10),
 			});
 		} catch (err) {
 			logger.error(
@@ -1584,8 +1618,9 @@ export class SyncEngine {
 		localChanges: LocalChange[],
 		remoteChanges: OneDriveItem[],
 		isFirstSync: boolean,
-		reenteredFolders: readonly string[] = [],
-		configPathEntering?: (path: string) => boolean
+		reenteredFolders: readonly string[],
+		configPathEntering: ((path: string) => boolean) | undefined,
+		scannedDeletes: ReadonlySet<string>
 	) {
 		const operations: SyncOperation[] = [];
 		const comparisonFailures = new Set<string>();
@@ -1656,6 +1691,15 @@ export class SyncEngine {
 				!(change.oldPath && comparisonFailures.has(change.oldPath))
 			);
 		}
+
+		// A missing config file inferred by a scan is not an explicit delete
+		// event. If OneDrive has a newer version, restore it locally.
+		localChanges = localChanges.filter(({ path }) => {
+			if (!scannedDeletes.has(path)) return true;
+			const item = remoteByPath.get(path);
+			if (!item?.file || item.deleted) return true;
+			return (item.file.hashes?.quickXorHash || '') === this.stateManager.getFileState(path)?.remoteHash;
+		});
 
 		// Build a set of locally changed paths. On first sync, ignore CREATE
 		// events for paths that already exist remotely; startup indexing can
@@ -1957,7 +2001,15 @@ export class SyncEngine {
 		};
 		switch (resolution.kind) {
 			case 'duplicate':
-				if (!knownState && !this.isPullOnlyMode()) {
+				if (this.isPullOnlyMode()) {
+					operations.push({
+						path: resolution.duplicatePath,
+						direction: SyncDirection.DOWNLOAD,
+						remoteState,
+						isConflictCopy: true,
+					});
+				} else {
+					// Save the cloud version before allowing the upload to replace it.
 					operations.push({
 						path,
 						direction: SyncDirection.UPLOAD,
@@ -1965,26 +2017,6 @@ export class SyncEngine {
 						remoteState,
 						preserveRemoteCopyAt: resolution.duplicatePath,
 					});
-					break;
-				}
-				// CREATE_DUPLICATE: preserve the remote version under a
-				// new dated name, then converge the base path by
-				// uploading the local version. Without this converging
-				// upload the base file keeps its stale tracked hash, so
-				// it is re-detected as a conflict on every subsequent
-				// sync and a fresh dated copy is spawned each cycle —
-				// the runaway duplication in #128.
-				operations.push({
-					path: resolution.duplicatePath,
-					direction: SyncDirection.DOWNLOAD,
-					remoteState,
-					// The copy is a brand-new file with no remote
-					// counterpart; it must not be tracked under the
-					// base item's id (#177, #178).
-					isConflictCopy: true,
-				});
-				if (!this.isPullOnlyMode()) {
-					operations.push({ path, direction: SyncDirection.UPLOAD, localState, remoteState });
 				}
 				break;
 			case 'converge':
@@ -2473,10 +2505,10 @@ export class SyncEngine {
 	 * file deletes. Config folders don't fire TFolder vault events, so
 	 * processFolderChanges won't catch them. Only applies to .obsidian/ paths.
 	 */
-	private async pruneEmptyRemoteConfigFolders(
+	private async planRemoteConfigFolderPruning(
 		operations: SyncOperation[],
 		comparisonFailures: ReadonlySet<string>
-	): Promise<void> {
+	): Promise<Map<string, string>> {
 		const configPrefix = `${normalizePath(this.configDir).replace(/\/+$/g, '')}/`;
 		const candidateFolders = new Set<string>();
 		for (const op of operations) {
@@ -2492,7 +2524,8 @@ export class SyncEngine {
 			}
 		}
 
-		if (candidateFolders.size === 0) return;
+		const planned = new Map<string, string>();
+		if (candidateFolders.size === 0) return planned;
 
 		const sorted = Array.from(candidateFolders).sort(
 			(a, b) => b.split('/').length - a.split('/').length
@@ -2515,9 +2548,22 @@ export class SyncEngine {
 			}
 
 			const folderId = this.stateManager.getFolderIdByPath(folderPath);
-			if (!folderId) continue;
+			if (folderId) planned.set(folderPath, folderId);
+		}
+		return planned;
+	}
 
+	private async pruneEmptyRemoteConfigFolders(
+		planned: ReadonlyMap<string, string>,
+		remoteRetryPaths: ReadonlySet<string>
+	): Promise<void> {
+		if (planned.size === 0) return;
+		const remainingPaths = [...this.stateManager.getTrackedPaths(), ...remoteRetryPaths];
+		for (const [folderPath, folderId] of planned) {
+			if (remainingPaths.some((path) => path.startsWith(`${folderPath}/`))) continue;
+			if (this.stateManager.getFolderIdByPath(folderPath) !== folderId) continue;
 			try {
+				if (await this.app.vault.adapter.stat(folderPath)) continue;
 				await this.fileOps.deleteFile(folderId);
 				this.stateManager.removeFolderStateByPath(folderPath);
 				logger.info(`Deleted remote config folder (local folder gone): ${folderPath}`);
