@@ -1068,14 +1068,14 @@ describe('SyncEngine additional (hidden) sync folders', () => {
 			expect(mockFileOps.uploadFile).not.toHaveBeenCalled();
 			expect(mockFileOps.deleteFile).not.toHaveBeenCalled();
 
-			// A second blocked run has no other operations. It must still leave
-			// the config cursor eligible for a full retry on the next run.
+			// A second blocked run has no other operations. The comparison stays
+			// pending while the config stream continues incrementally.
 			await expect(engine.performSync()).resolves.toBeUndefined();
 			expect(stateManager.getFileState(path)).toBeUndefined();
 			comparisonBlocked = false;
 			await engine.performSync();
 
-			expect(configCursors).toEqual([undefined, undefined, undefined]);
+			expect(configCursors).toEqual([undefined, 'config-next', 'config-next']);
 			expect(writtenPaths()).toEqual(['note.md']);
 			expect(mockFileOps.uploadFile).not.toHaveBeenCalled();
 			expect(mockFileOps.deleteFile).not.toHaveBeenCalled();

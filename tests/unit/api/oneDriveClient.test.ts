@@ -550,12 +550,12 @@ describe('OneDriveClient', () => {
 			expect(mockClient.api).toHaveBeenNthCalledWith(2, 'next-url');
 		});
 
-		it('retries without the delta link when the token requires resync', async () => {
+		it.each([new Error('resyncRequired'), { statusCode: 410 }])('retries without the delta link when the token requires resync (%j)', async (error) => {
 			mockApiGet
-				.mockRejectedValueOnce(new Error('resyncRequired'))
+				.mockRejectedValueOnce(error)
 				.mockResolvedValueOnce({ value: [item1], '@odata.deltaLink': 'fresh-delta' });
 
-			await expect(client.getDelta('https://delta.example/token')).resolves.toEqual({ items: [item1], deltaLink: 'fresh-delta' });
+			await expect(client.getDelta('https://delta.example/token')).resolves.toEqual({ items: [item1], deltaLink: 'fresh-delta', resynced: true });
 			expect(mockClient.api).toHaveBeenNthCalledWith(1, 'https://delta.example/token');
 			expect(mockClient.api).toHaveBeenNthCalledWith(2, '/me/drive/special/approot/delta');
 		});

@@ -73,6 +73,12 @@ export interface OneDriveItem {
 	__resolvedVaultPath?: string;
 }
 
+export interface PendingRemoteItem extends OneDriveItem {
+	__resolvedVaultPath: string;
+	retryScopeComparison?: boolean;
+	localStat?: { mtime: number; size: number };
+}
+
 export interface OneDriveUploadSession {
 	uploadUrl: string;
 	expirationDateTime: string;
@@ -109,6 +115,7 @@ export interface SyncState {
 	deltaLinkScoped?: boolean; // true when deltaLink was produced by the scoped
 	// app-folder query (issue #97). Legacy tokens minted before the fix lack this
 	// and are tossed once so a fresh, subfolder-scoped cursor replaces them.
+	pendingRemoteItems?: PendingRemoteItem[]; // Delta items whose remote work failed
 	obsidianDeltaLink?: string; // Separate delta cursor for .obsidian scope
 	// Scope used to detect paths entering sync on this device.
 	deviceSyncScope?: SyncScope;
@@ -141,6 +148,7 @@ export interface LocalChange {
 }
 
 export interface DeltaResponse {
+	resynced?: boolean; // An expired cursor was replaced with a full listing
 	items: OneDriveItem[];
 	deltaLink: string;
 }
@@ -371,6 +379,7 @@ export interface PluginSettings {
 		fileStates: Array<[string, FileState]>;
 		deltaLink?: string;
 		obsidianDeltaLink?: string;
+		pendingRemoteItems?: SyncState['pendingRemoteItems'];
 		deviceSyncScope?: SyncState['deviceSyncScope'];
 	};
 	conflictQueue?: PersistedConflictQueue;
