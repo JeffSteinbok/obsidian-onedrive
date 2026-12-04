@@ -2,8 +2,8 @@
  * Sync state tracking and persistence
  */
 
-import { SyncState, FileState } from '../types';
-import { isConflictCopyPath, isExternalFileUri } from '../utils/pathUtils';
+import { SyncState, FileState, PendingRemoteItem } from '../types';
+import { isConflictCopyPath, isExternalFileUri, isVaultRelativePath } from '../utils/pathUtils';
 import { logger } from '../utils/logger';
 
 /**
@@ -124,6 +124,7 @@ export class SyncStateManager {
 		deltaLink?: string;
 		deltaLinkScoped?: boolean;
 		obsidianDeltaLink?: string;
+		pendingRemoteItems?: SyncState['pendingRemoteItems'];
 		deviceSyncScope?: SyncState['deviceSyncScope'];
 	}): void {
 		if (!data) {
@@ -150,6 +151,9 @@ export class SyncStateManager {
 			deltaLink: data.deltaLink,
 			deltaLinkScoped: data.deltaLinkScoped,
 			obsidianDeltaLink: data.obsidianDeltaLink,
+			pendingRemoteItems: data.pendingRemoteItems?.filter((item) =>
+				item.__resolvedVaultPath && isVaultRelativePath(item.__resolvedVaultPath)
+			),
 			deviceSyncScope: data.deviceSyncScope,
 		};
 		this.rebuildIndexes();
@@ -175,6 +179,7 @@ export class SyncStateManager {
 		deltaLink?: string;
 		deltaLinkScoped?: boolean;
 		obsidianDeltaLink?: string;
+		pendingRemoteItems?: SyncState['pendingRemoteItems'];
 		deviceSyncScope?: SyncState['deviceSyncScope'];
 	} {
 		return {
@@ -184,8 +189,17 @@ export class SyncStateManager {
 			deltaLink: this.state.deltaLink,
 			deltaLinkScoped: this.state.deltaLinkScoped,
 			obsidianDeltaLink: this.state.obsidianDeltaLink,
+			pendingRemoteItems: this.state.pendingRemoteItems,
 			deviceSyncScope: this.state.deviceSyncScope,
 		};
+	}
+
+	getPendingRemoteItems(): readonly PendingRemoteItem[] {
+		return this.state.pendingRemoteItems ?? [];
+	}
+
+	setPendingRemoteItems(items: PendingRemoteItem[]): void {
+		this.state.pendingRemoteItems = items.length ? items : undefined;
 	}
 
 	/** Previously applied sync scope (undefined if never recorded). */

@@ -726,7 +726,7 @@ export class OneDriveClient {
 			}
 			// Loop always exits via return above; this satisfies TypeScript
 			throw new Error('Unreachable: delta pagination loop exited unexpectedly');
-		} catch (error) {
+		} catch (error: unknown) {
 			// If the scoped target does not exist yet, treat as empty so the first
 			// sync can proceed and create it via upload. This covers both a scoped
 			// subPath (e.g. the config dir) and a scoped vault subfolder in
@@ -740,10 +740,11 @@ export class OneDriveClient {
 
 			// If the delta token is invalid/expired, do a full resync
 			const msg = error instanceof Error ? error.message.toLowerCase() : '';
+			const gone = error && typeof error === 'object' && 'statusCode' in error && error.statusCode === 410;
 			if (deltaLink &&
-				(msg.includes('resyncrequired') || msg.includes('resync required') || msg.includes('invalidtoken'))) {
+				(gone || msg.includes('resyncrequired') || msg.includes('resync required') || msg.includes('invalidtoken'))) {
 				logger.warn('Delta token expired, performing full resync');
-				return this.getDelta(undefined, remotePath, subPath); // Retry without token
+				return { ...await this.getDelta(undefined, remotePath, subPath), resynced: true };
 			}
 
 			logger.error('Failed to get delta:', error);
