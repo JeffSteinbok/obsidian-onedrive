@@ -308,6 +308,45 @@ describe('SyncEngine', () => {
 		expect(stateManager.getFileState('old.md')).toBeUndefined();
 	});
 
+	it.each([LocalChangeType.DELETE, LocalChangeType.RENAME])(
+		'retries failed %s with its original intent',
+		async (type) => {
+			const isDelete = type === LocalChangeType.DELETE;
+			const path = isDelete ? 'old.md' : 'new.md';
+			let dirty = [isDelete ? { path, type } : { path, type, oldPath: 'old.md' }];
+			mockEventManager.getDirtyFiles.mockImplementation(() => dirty);
+			mockEventManager.addDirtyFile.mockImplementation((retryPath) => {
+				dirty = [{ path: retryPath, type: LocalChangeType.MODIFY }];
+			});
+			stateManager.setLastSyncTime(Date.now());
+			stateManager.setFileState('old.md', {
+				path: 'old.md',
+				localMtime: 1,
+				remoteHash: 'old-hash',
+				size: 12,
+				remoteModifiedTime: 2,
+				oneDriveId: 'remote-old-id',
+			});
+			mockApp.vault.getAbstractFileByPath.mockReturnValue(isDelete ? null : makeTFile(path, 12, 1));
+			const mutate = isDelete ? mockFileOps.deleteFile : mockFileOps.moveFile;
+			mutate.mockRejectedValueOnce(new Error('Temporary failure'));
+			const warn = vi.fn().mockResolvedValue('proceed');
+			syncEngine = new SyncEngine(
+				mockApp as any, mockFileOps as any, mockClient as any, stateManager,
+				conflictResolver, mockEventManager as any, '.obsidian',
+				{ remoteRoot: '/remote/root', getLargeDeleteThreshold: () => 1, largeDeleteWarningHandler: warn }
+			);
+
+			await syncEngine.performSync();
+			await syncEngine.performSync();
+
+			expect(mutate).toHaveBeenCalledTimes(2);
+			expect(mutate.mock.calls[1][0]).toBe('remote-old-id');
+			expect(warn).toHaveBeenCalledTimes(isDelete ? 2 : 0);
+			expect(mockFileOps.uploadFile).not.toHaveBeenCalled();
+		}
+	);
+
 	it('creates remote folders for existing untracked empty folders', async () => {
 		stateManager.setLastSyncTime(Date.now());
 		stateManager.setDeltaLink('prev-delta');
