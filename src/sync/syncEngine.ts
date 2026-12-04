@@ -185,7 +185,7 @@ interface SyncExecutionResult {
 	deferredPaths: string[];
 	missingUploadPaths: Set<string>;
 	remoteRetryPaths: Set<string>;
-	failedRemoteOperationPaths: Set<string>;
+	uploadRetryPaths: Set<string>;
 }
 
 class UploadSourceMissingError extends Error {}
@@ -624,7 +624,7 @@ export class SyncEngine {
 			// Phase 4: Execute all planned sync operations with progress tracking
 			const {
 				completed, downloadedPaths, conflictedPaths, failedPaths, deferredPaths,
-				missingUploadPaths, remoteRetryPaths, failedRemoteOperationPaths,
+				missingUploadPaths, remoteRetryPaths, uploadRetryPaths,
 			} = await this.executeSyncOperations(operations, progress);
 
 			// Clean up empty folders left behind by folder-delete expansion
@@ -709,10 +709,10 @@ export class SyncEngine {
 				if (cleanPaths.length > 0) {
 					this.eventManager.removeDirtyPaths(cleanPaths);
 				}
-				for (const path of failedPaths) {
-					if (!missingUploadPaths.has(path) && !failedRemoteOperationPaths.has(path)) {
-						this.eventManager.addDirtyFile(path, 'modify');
-					}
+				// Only a content upload can be retried as a local edit. Failed
+				// deletes and moves keep their original queued event.
+				for (const path of uploadRetryPaths) {
+					this.eventManager.addDirtyFile(path, 'modify');
 				}
 				for (const path of conflictedPaths) {
 					this.eventManager.addDirtyFile(path, 'modify');
@@ -1616,7 +1616,13 @@ export class SyncEngine {
 					.map((failure) => failure.operation.path)
 			),
 			remoteRetryPaths: new Set(remoteFailures.map(({ operation }) => operation.remoteState?.path ?? operation.path)),
-			failedRemoteOperationPaths: new Set(remoteFailures.map(({ operation }) => operation.path)),
+			uploadRetryPaths: new Set(failures
+				.filter(({ operation, error }) =>
+					operation.direction === SyncDirection.UPLOAD &&
+					!(error instanceof PreserveRemoteCopyError) &&
+					!(error instanceof UploadSourceMissingError)
+				)
+				.map(({ operation }) => operation.path)),
 			deferredPaths: failures
 				.filter((failure) => failure.deferrable)
 				.map((failure) => failure.operation.path),
@@ -1648,11 +1654,7 @@ export class SyncEngine {
 		for (const op of operations) {
 			if (!isFirstSync && op.direction === SyncDirection.DOWNLOAD && op.remoteState === undefined) {
 				localDeletes.push(op.path);
-			} else if (
-				op.direction === SyncDirection.UPLOAD &&
-				op.localState === undefined &&
-				op.remoteState !== undefined
-			) {
+			} else if (op.direction === SyncDirection.DELETE_REMOTE) {
 				remoteDeletes.add(op.path);
 			}
 		}
@@ -1816,9 +1818,8 @@ export class SyncEngine {
 				if (knownState?.oneDriveId) {
 					operations.push({
 						path: change.path,
-						direction: SyncDirection.UPLOAD, // "upload" the deletion
-						localState: undefined,
-						remoteState: knownState,
+						direction: SyncDirection.DELETE_REMOTE,
+						deleteRemoteId: knownState.oneDriveId,
 					});
 				}
 				continue;
@@ -1876,9 +1877,8 @@ export class SyncEngine {
 					logger.debug(`Rename: scheduling delete of old path ${change.oldPath} (OneDrive ID: ${oldState.oneDriveId})`);
 					operations.push({
 						path: change.oldPath,
-						direction: SyncDirection.UPLOAD, // "upload" the deletion of old path
-						localState: undefined,
-						remoteState: oldState,
+						direction: SyncDirection.DELETE_REMOTE,
+						deleteRemoteId: oldState.oneDriveId,
 					});
 				} else {
 					// No tracked state for old path — we can't delete it from OneDrive.
@@ -2184,35 +2184,32 @@ export class SyncEngine {
 		logger.debug(`Executing ${operation.direction} for ${operation.path}`);
 
 		try {
-			if (operation.direction === SyncDirection.UPLOAD) {
-				if (operation.localState === undefined && operation.remoteState?.oneDriveId) {
-					// This is a delete operation
-					await this.fileOps.deleteFile(operation.remoteState.oneDriveId);
-					this.stateManager.removeFileState(operation.path);
-					logger.debug(`Deleted remote ${operation.path}`);
-				} else {
-					if (operation.preserveRemoteCopyAt) {
-						try {
-							await this.downloadFile({
-								path: operation.preserveRemoteCopyAt,
-								direction: SyncDirection.DOWNLOAD,
-								remoteState: operation.remoteState,
-								isConflictCopy: true,
-							});
-						} catch (error) {
-							throw new PreserveRemoteCopyError(error);
-						}
-						// The remote version is now safe locally. Record that version
-						// while keeping the local edit pending if the upload fails.
-						if (operation.localState && operation.remoteState) {
-							const { oneDriveId, remoteHash, remoteModifiedTime } = operation.remoteState;
-							this.stateManager.setFileState(operation.path, {
-								...operation.localState, oneDriveId, remoteHash, remoteModifiedTime,
-							});
-						}
+			if (operation.direction === SyncDirection.DELETE_REMOTE) {
+				await this.fileOps.deleteFile(operation.deleteRemoteId);
+				this.stateManager.removeFileState(operation.path);
+				logger.debug(`Deleted remote ${operation.path}`);
+			} else if (operation.direction === SyncDirection.UPLOAD) {
+				if (operation.preserveRemoteCopyAt) {
+					try {
+						await this.downloadFile({
+							path: operation.preserveRemoteCopyAt,
+							direction: SyncDirection.DOWNLOAD,
+							remoteState: operation.remoteState,
+							isConflictCopy: true,
+						});
+					} catch (error) {
+						throw new PreserveRemoteCopyError(error);
 					}
-					await this.uploadFile(operation);
+					// The remote version is now safe locally. Record that version
+					// while keeping the local edit pending if the upload fails.
+					if (operation.localState && operation.remoteState) {
+						const { oneDriveId, remoteHash, remoteModifiedTime } = operation.remoteState;
+						this.stateManager.setFileState(operation.path, {
+							...operation.localState, oneDriveId, remoteHash, remoteModifiedTime,
+						});
+					}
 				}
+				await this.uploadFile(operation);
 			} else if (operation.direction === SyncDirection.DOWNLOAD) {
 				if (operation.remoteState === undefined) {
 					// This is a remote delete — delete locally
@@ -2618,11 +2615,7 @@ export class SyncEngine {
 		const configPrefix = `${normalizePath(this.configDir).replace(/\/+$/g, '')}/`;
 		const candidateFolders = new Set<string>();
 		for (const op of operations) {
-			if (
-				op.direction === SyncDirection.UPLOAD &&
-				op.localState === undefined &&
-				op.remoteState?.oneDriveId
-			) {
+			if (op.direction === SyncDirection.DELETE_REMOTE) {
 				const parent = getParentPath(op.path);
 				if (parent && parent.startsWith(configPrefix)) {
 					candidateFolders.add(parent);
@@ -3588,8 +3581,8 @@ export class SyncEngine {
 					// Remote-only file — delete it from the cloud.
 					operations.push({
 						path,
-						direction: SyncDirection.UPLOAD,
-						remoteState: this.itemToFileState(item),
+						direction: SyncDirection.DELETE_REMOTE,
+						deleteRemoteId: item.id,
 					});
 				} else {
 					const remoteSize = item.size || 0;

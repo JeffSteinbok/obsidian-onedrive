@@ -155,15 +155,19 @@ export interface DeltaResponse {
 
 export enum SyncDirection {
 	UPLOAD = 'upload',
+	DELETE_REMOTE = 'delete_remote',
 	DOWNLOAD = 'download',
 	SKIP = 'skip',
 	CONFLICT = 'conflict',
 	MOVE = 'move', // Atomic move/rename using OneDrive PATCH API
 }
 
-export interface SyncOperation {
+export type SyncOperation = {
 	path: string;
-	direction: SyncDirection;
+} & (
+	| { direction: SyncDirection.DELETE_REMOTE; deleteRemoteId: string }
+	| { direction: Exclude<SyncDirection, SyncDirection.DELETE_REMOTE>; deleteRemoteId?: never }
+) & {
 	localState?: FileState;
 	remoteState?: FileState;
 	// For MOVE operations: the OneDrive ID of the item to move
@@ -178,7 +182,7 @@ export interface SyncOperation {
 	isConflictCopy?: boolean;
 	/** Conflict copy that must be written before uploading an untracked local file. */
 	preserveRemoteCopyAt?: string;
-}
+};
 
 export interface LargeDeleteWarningInfo {
 	localDeleteCount: number; // files about to be deleted from the local vault (driven by remote)
