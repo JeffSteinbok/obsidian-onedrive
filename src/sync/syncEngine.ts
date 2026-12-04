@@ -653,11 +653,20 @@ export class SyncEngine {
 			// can be retried after a restart without replaying either stream.
 			const previousPending = new Map(this.stateManager.getPendingRemoteItems()
 				.map((item) => [item.__resolvedVaultPath, item]));
+			const failedPathSet = new Set(failedPaths);
+			const movedRemoteChanges = new Map<string, string>();
+			for (const operation of operations) {
+				if (operation.moveWithRemoteChange && operation.remoteState && !failedPathSet.has(operation.path)) {
+					movedRemoteChanges.set(operation.remoteState.path, operation.path);
+				}
+			}
 			const pendingItems = new Map<string, PendingRemoteItem>();
 			for (const item of plannableRemoteChanges) {
-				const path = this.remotePathToVaultPath(item);
-				if (remoteRetryPaths.has(path) || comparisonFailures.has(path)) {
-					const previous = previousPending.get(path);
+				const sourcePath = this.remotePathToVaultPath(item);
+				const movedTo = movedRemoteChanges.get(sourcePath);
+				const path = movedTo ?? sourcePath;
+				if (movedTo || remoteRetryPaths.has(sourcePath) || comparisonFailures.has(sourcePath)) {
+					const previous = previousPending.get(sourcePath);
 					const local = this.app.vault.getAbstractFileByPath(path);
 					const localStat = previous
 						? previous.localStat
@@ -682,7 +691,6 @@ export class SyncEngine {
 			if (failedPaths.length === 0 && conflictedPaths.length === 0) {
 				this.eventManager.clearDirtyFiles();
 			} else {
-				const failedPathSet = new Set(failedPaths);
 				const conflictPathSet = new Set(conflictedPaths);
 				const successfulOperationPaths = operations
 					.filter((operation) => !failedPathSet.has(operation.path) && !conflictPathSet.has(operation.path))
@@ -1594,7 +1602,8 @@ export class SyncEngine {
 		const remoteFailures = failures.filter(({ operation, error }) =>
 			operation.direction === SyncDirection.DOWNLOAD ||
 			operation.direction === SyncDirection.CONFLICT ||
-			error instanceof PreserveRemoteCopyError
+			error instanceof PreserveRemoteCopyError ||
+			operation.moveWithRemoteChange
 		);
 		return {
 			completed,
@@ -1826,31 +1835,31 @@ export class SyncEngine {
 				// change (the local change is keyed to the NEW path), so the remote
 				// pass below would plan a download and recreate a phantom file
 				// linked to the same remote item. Deleting that phantom then deletes
-				// the renamed file from OneDrive too (issue #138). Drop the stale
-				// echo from the remote worklist when the IDs match.
+				// the renamed file from OneDrive too (issue #138). If the content
+				// changed, carry it to the destination instead of treating it as synced.
 				const staleOldRemote = remoteByPath.get(change.oldPath);
+				let moveWithRemoteChange = false;
 				if (
 					staleOldRemote &&
 					!staleOldRemote.deleted &&
 					oldState?.oneDriveId &&
 					staleOldRemote.id === oldState.oneDriveId
 				) {
-					logger.debug(
-						`Rename: dropping stale remote echo of ${change.oldPath} ` +
-						`(same OneDrive ID ${oldState.oneDriveId})`
-					);
+					const hash = staleOldRemote.file?.hashes?.quickXorHash ?? '';
+					moveWithRemoteChange = hash !== oldState.remoteHash;
 					remoteByPath.delete(change.oldPath);
 				}
 
-				if (this.useAtomicMoves() && oldState?.oneDriveId) {
-					// Use atomic move via OneDrive PATCH API — more efficient (no re-upload)
-					// and avoids duplicate files if something goes wrong
+				if ((moveWithRemoteChange || this.useAtomicMoves()) && oldState?.oneDriveId) {
+					// A content-preserving move is required if the cloud version
+					// changed. The legacy delete-and-upload would discard it.
 					logger.debug(`Rename: using atomic move for ${change.oldPath} (OneDrive ID: ${oldState.oneDriveId})`);
 					operations.push({
 						path: change.path,
 						direction: SyncDirection.MOVE,
 						moveFromId: oldState.oneDriveId,
 						remoteState: oldState,
+						moveWithRemoteChange,
 					});
 					// The old path's state is retired by the MOVE branch of
 					// executeOperation, once the move actually succeeds.
@@ -2225,6 +2234,12 @@ export class SyncEngine {
 				const movedFromPath = operation.remoteState?.path;
 				if (movedFromPath && movedFromPath !== operation.path) {
 					this.stateManager.removeFileState(movedFromPath);
+				}
+
+				if (operation.moveWithRemoteChange && operation.remoteState) {
+					// Moving the cloud item did not update the bytes in the vault.
+					this.stateManager.setFileState(operation.path, { ...operation.remoteState, path: operation.path });
+					return;
 				}
 
 				// Update state with new path and item metadata

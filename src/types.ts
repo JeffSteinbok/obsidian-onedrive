@@ -168,6 +168,7 @@ export interface SyncOperation {
 	remoteState?: FileState;
 	// For MOVE operations: the OneDrive ID of the item to move
 	moveFromId?: string;
+	moveWithRemoteChange?: boolean;
 	/**
 	 * True when this DOWNLOAD writes a CREATE_DUPLICATE conflict copy to a new
 	 * dated path. Such a copy has no remote counterpart of its own yet, so it

@@ -385,7 +385,10 @@ describe('SyncEngine', () => {
 		]);
 		// Delta still reports old.md as a live change, sharing the moved item's ID.
 		mockClient.getDelta.mockResolvedValue({
-			items: [makeRemoteFile('old.md', { id: 'shared-remote-id' })],
+			items: [makeRemoteFile('old.md', {
+				id: 'shared-remote-id',
+				file: { mimeType: 'text/plain', hashes: { quickXorHash: 'old-hash' } },
+			})],
 			deltaLink: 'delta-link-echo',
 		});
 		mockApp.vault.getAbstractFileByPath.mockReturnValue(makeTFile('new.md', 10, Date.now()));
@@ -398,6 +401,50 @@ describe('SyncEngine', () => {
 		expect(mockFileOps.downloadFile).not.toHaveBeenCalled();
 		expect(mockApp.vault.adapter.writeBinary).not.toHaveBeenCalled();
 		expect(stateManager.getFileState('old.md')).toBeUndefined();
+	});
+
+	it.each([true, false])('keeps a failed download pending across a rename (atomic moves enabled: %s)', async (atomicMoves) => {
+		const oldPath = 'old.md';
+		const newPath = 'new.md';
+		const id = 'remote-id';
+		const engine = new SyncEngine(
+			mockApp as any, mockFileOps as any, mockClient as any, stateManager, conflictResolver,
+			mockEventManager as any, '.obsidian',
+			{ remoteRoot: '/remote/root', useAtomicMoves: () => atomicMoves }
+		);
+		stateManager.setLastSyncTime(1);
+		stateManager.setDeltaLink('before', true);
+		stateManager.setFileState(oldPath, {
+			path: oldPath, localMtime: 1, remoteHash: 'old-hash', size: 10, remoteModifiedTime: 2, oneDriveId: id,
+		});
+		const remote = makeRemoteFile(oldPath, { id });
+		mockClient.getDelta.mockResolvedValueOnce({ items: [remote], deltaLink: 'next' });
+		mockFileOps.downloadFile.mockRejectedValueOnce(new Error('download unavailable'));
+		mockFileOps.moveFile.mockResolvedValue({ ...remote, name: newPath });
+
+		await engine.performSync();
+		mockApp.vault.getAbstractFileByPath.mockImplementation((path: string) =>
+			path === newPath ? makeTFile(newPath, 10, 1) : null
+		);
+		mockEventManager.getDirtyFiles.mockReturnValueOnce([
+			{ path: newPath, oldPath, type: LocalChangeType.RENAME },
+		]);
+		await engine.performSync();
+
+		expect(mockFileOps.moveFile).toHaveBeenCalledWith(id, '/remote/root/new.md');
+		expect(stateManager.getFileState(oldPath)).toBeUndefined();
+		expect(stateManager.getFileState(newPath)).toMatchObject({ remoteHash: 'old-hash', remoteModifiedTime: 2 });
+		expect(stateManager.getPendingRemoteItems()).toMatchObject([{ id, __resolvedVaultPath: newPath }]);
+
+		// Graph returns no move echo. The carried retry must still download the current content.
+		await engine.performSync();
+
+		expect(mockFileOps.downloadFile.mock.calls).toEqual([[id], [id]]);
+		expect(mockApp.vault.adapter.writeBinary).toHaveBeenCalledExactlyOnceWith(newPath, expect.any(ArrayBuffer));
+		expect(stateManager.getFileState(newPath)?.remoteHash).toBe(remote.file?.hashes?.quickXorHash);
+		expect(stateManager.getPendingRemoteItems()).toEqual([]);
+		expect(mockFileOps.uploadFile).not.toHaveBeenCalled();
+		expect(mockFileOps.deleteFile).not.toHaveBeenCalled();
 	});
 
 	it('downloads remote changes', async () => {
