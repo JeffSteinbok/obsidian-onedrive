@@ -37,6 +37,21 @@ describe('stable release workflow', () => {
 		);
 	});
 
+	it('allows only the atomic push and requires successful asset staging before it', () => {
+		const draft = releaseSteps.find((step) => step.includes('softprops/action-gh-release@'));
+		const pushes = releaseSteps.flatMap((step) =>
+			Array.from(step.matchAll(/\bgit\s+push\b/g), () => step)
+		);
+
+		expect(pushes).toHaveLength(1);
+		expect(pushes[0]).toMatch(/\bgit\s+push\b[^\n]*--atomic\b/);
+		expect(draft).toBeDefined();
+		// Preserve Actions' default success gating between staging and pushing.
+		for (const step of [draft!, pushes[0]]) {
+			expect(step).not.toMatch(/^        (?:if|continue-on-error):/m);
+		}
+	});
+
 	it('protects the existing draft on rerun and documents how to finish publishing it', () => {
 		const guard = releaseSteps.findIndex((step) => step.startsWith('name: Check release refs'));
 		const draft = releaseSteps.findIndex((step) => step.includes('softprops/action-gh-release@'));
