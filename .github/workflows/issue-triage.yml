@@ -9,7 +9,10 @@ permissions:
 
 jobs:
   check-template:
-    if: github.event.action == 'opened'
+    if: >-
+      github.event.action == 'opened' &&
+      github.event.issue.user.login != 'JeffSteinbok' &&
+      github.event.issue.user.login != 'jeffsteinbok-steward-oss[bot]'
     runs-on: ubuntu-latest
     steps:
       - name: Enforce issue template
@@ -70,6 +73,9 @@ jobs:
             });
 
   check-logs:
+    if: >-
+      github.event.issue.user.login != 'JeffSteinbok' &&
+      github.event.issue.user.login != 'jeffsteinbok-steward-oss[bot]'
     runs-on: ubuntu-latest
     steps:
       - name: Validate bug report content
