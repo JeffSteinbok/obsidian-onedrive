@@ -2,7 +2,7 @@
  * Sync state tracking and persistence
  */
 
-import { SyncState, FileState, PendingRemoteItem } from '../types';
+import { SyncState, FileState, PendingRemoteItem, ReconcileOperation } from '../types';
 import { isConflictCopyPath, isExternalFileUri, isVaultRelativePath } from '../utils/pathUtils';
 import { logger } from '../utils/logger';
 
@@ -125,6 +125,7 @@ export class SyncStateManager {
 		deltaLinkScoped?: boolean;
 		obsidianDeltaLink?: string;
 		pendingRemoteItems?: SyncState['pendingRemoteItems'];
+		pendingReconcileOperations?: SyncState['pendingReconcileOperations'];
 		deviceSyncScope?: SyncState['deviceSyncScope'];
 	}): void {
 		if (!data) {
@@ -154,6 +155,9 @@ export class SyncStateManager {
 			pendingRemoteItems: data.pendingRemoteItems?.filter((item) =>
 				item.__resolvedVaultPath && isVaultRelativePath(item.__resolvedVaultPath)
 			),
+			pendingReconcileOperations: data.pendingReconcileOperations?.filter(({ path }) =>
+				isVaultRelativePath(path)
+			),
 			deviceSyncScope: data.deviceSyncScope,
 		};
 		this.rebuildIndexes();
@@ -180,6 +184,7 @@ export class SyncStateManager {
 		deltaLinkScoped?: boolean;
 		obsidianDeltaLink?: string;
 		pendingRemoteItems?: SyncState['pendingRemoteItems'];
+		pendingReconcileOperations?: SyncState['pendingReconcileOperations'];
 		deviceSyncScope?: SyncState['deviceSyncScope'];
 	} {
 		return {
@@ -190,6 +195,7 @@ export class SyncStateManager {
 			deltaLinkScoped: this.state.deltaLinkScoped,
 			obsidianDeltaLink: this.state.obsidianDeltaLink,
 			pendingRemoteItems: this.state.pendingRemoteItems,
+			pendingReconcileOperations: this.state.pendingReconcileOperations,
 			deviceSyncScope: this.state.deviceSyncScope,
 		};
 	}
@@ -200,6 +206,14 @@ export class SyncStateManager {
 
 	setPendingRemoteItems(items: PendingRemoteItem[]): void {
 		this.state.pendingRemoteItems = items.length ? items : undefined;
+	}
+
+	getPendingReconcileOperations(): readonly ReconcileOperation[] {
+		return this.state.pendingReconcileOperations ?? [];
+	}
+
+	setPendingReconcileOperations(operations: ReconcileOperation[]): void {
+		this.state.pendingReconcileOperations = operations.length ? operations : undefined;
 	}
 
 	/** Previously applied sync scope (undefined if never recorded). */
@@ -459,10 +473,9 @@ export class SyncStateManager {
 		logger.debug('Sync state cleared');
 	}
 
-	/** Wipe all tracked file states but keep folder states and delta link. */
-	clearFileStates(): void {
-		this.state.fileStates.clear();
-		this.oneDriveIdToPath.clear();
-		logger.debug('Tracked file states cleared');
+	/** Replace tracked files while keeping folder states and delta cursors. */
+	replaceFileStates(fileStates: Map<string, FileState>): void {
+		this.state.fileStates = fileStates;
+		this.rebuildIndexes();
 	}
 }

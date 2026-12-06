@@ -3220,6 +3220,58 @@ describe('SyncEngine reconcile from cloud', () => {
 		expect(stateManager.getDeltaLink()).toBe('fresh-delta');
 	});
 
+	it('retries a failed download and local trash after reload without uploading either file', async () => {
+		const stale = makeTFile('stale.md', 99);
+		const localOnly = makeTFile('local-only.md', 5);
+		const matching = makeTFile('matching.md', 10);
+		const remote = makeRemoteFile(stale.path, { size: 10 });
+		mockClient.listAllItems.mockResolvedValue([
+			remote, makeRemoteFile(matching.path, { size: 10 }), makeRemoteFile('cloud-only.md', { size: 10 }),
+		]);
+		const localFiles = [stale, localOnly, matching];
+		mockApp.vault.getFiles.mockReturnValue(localFiles);
+		mockApp.vault.getAbstractFileByPath.mockImplementation(
+			(path: string) => localFiles.find((file) => file.path === path) ?? null
+		);
+		mockFileOps.downloadFile.mockImplementation(async (id: string) => {
+			if (id === remote.id) throw new Error('download blocked');
+			return new ArrayBuffer(10);
+		});
+		mockApp.fileManager.trashFile.mockRejectedValueOnce(new Error('file locked'));
+		stateManager.setDeltaLink('existing-delta', true);
+		stateManager.setFileState(stale.path, {
+			path: stale.path, oneDriveId: remote.id, localMtime: stale.stat.mtime,
+			size: stale.stat.size, remoteHash: 'old-hash', remoteModifiedTime: 0,
+		});
+		const makeEngine = (state: SyncStateManager) => new SyncEngine(
+			mockApp as any, mockFileOps, mockClient, state, conflictResolver,
+			mockEventManager, '.obsidian', { remoteRoot: '/remote/root' }
+		);
+
+		await expect(makeEngine(stateManager).reconcileFromCloud()).rejects.toThrow('2 operation(s)');
+		expect(stateManager.getDeltaLink()).toBe('existing-delta');
+		expect(stateManager.getFileState('cloud-only.md')?.oneDriveId).toBe('cloud-only.md-id');
+
+		expect(stateManager.getFileState(stale.path)?.remoteHash).toBe('old-hash');
+		const reloadedState = new SyncStateManager();
+		reloadedState.loadState(JSON.parse(JSON.stringify(stateManager.prepareForSave())));
+		mockClient.listAllItems.mockResolvedValue([makeRemoteFile(stale.path, {
+			id: remote.id,
+			size: 10,
+			file: { hashes: { quickXorHash: 'newer-cloud-hash' } },
+		})]);
+		mockFileOps.downloadFile.mockReset().mockResolvedValue(new ArrayBuffer(10));
+		mockApp.fileManager.trashFile.mockClear();
+		await makeEngine(reloadedState).performSync();
+
+		expect(mockFileOps.uploadFile).not.toHaveBeenCalled();
+		expect(mockFileOps.downloadFile.mock.calls).toEqual([[remote.id]]);
+		expect(mockApp.fileManager.trashFile).toHaveBeenCalledExactlyOnceWith(localOnly);
+		expect(reloadedState.getFileState(stale.path)?.remoteHash).toBe('newer-cloud-hash');
+		expect(reloadedState.getFileState(localOnly.path)).toBeUndefined();
+		expect(reloadedState.getPendingReconcileOperations()).toEqual([]);
+	});
+
 	it('skips destructive deletes when user declines large-delete confirmation', async () => {
 		// Cloud is empty; local has 10 files — all would be deleted.
 		mockClient.listAllItems.mockResolvedValue([]);
@@ -3344,6 +3396,48 @@ describe('SyncEngine reconcile to cloud', () => {
 		// Delta cursor should have been advanced.
 		expect(mockClient.getDelta).toHaveBeenCalled();
 		expect(stateManager.getDeltaLink()).toBe('fresh-delta');
+	});
+
+	it('keeps retrying a failed remote delete and upload alongside ordinary sync', async () => {
+		const local = makeTFile('local.md', 99);
+		const remoteOnly = makeRemoteFile('remote-only.md');
+		const remoteLocal = makeRemoteFile(local.path, { size: 10 });
+		mockClient.listAllItems.mockResolvedValue([remoteOnly, remoteLocal]);
+		mockClient.getDelta.mockResolvedValueOnce({
+			items: [remoteOnly, remoteLocal, makeRemoteFile('incoming.md')], deltaLink: 'next-delta',
+		});
+		mockApp.vault.getFiles.mockReturnValue([local]);
+		mockApp.vault.getAbstractFileByPath.mockImplementation(
+			(path: string) => path === local.path ? local : null
+		);
+		mockFileOps.deleteFile.mockRejectedValueOnce(new Error('delete blocked'))
+			.mockRejectedValueOnce(new Error('still blocked'));
+		mockFileOps.uploadFile.mockRejectedValueOnce(new Error('upload blocked'));
+		stateManager.setDeltaLink('existing-delta', true);
+		stateManager.setFileState(local.path, {
+			path: local.path, oneDriveId: remoteLocal.id, localMtime: local.stat.mtime,
+			size: local.stat.size, remoteHash: 'old-hash', remoteModifiedTime: 0,
+		});
+		const engine = new SyncEngine(
+			mockApp as any, mockFileOps, mockClient, stateManager, conflictResolver,
+			mockEventManager, '.obsidian', { remoteRoot: '/remote/root' }
+		);
+
+		await expect(engine.reconcileToCloud()).rejects.toThrow('2 operation(s)');
+		mockFileOps.deleteFile.mockClear();
+		mockFileOps.uploadFile.mockClear();
+		await engine.performSync();
+
+		expect(mockFileOps.downloadFile.mock.calls).toEqual([['incoming.md-id']]);
+		expect(mockFileOps.uploadFile).toHaveBeenCalledExactlyOnceWith('/remote/root/local.md', expect.any(ArrayBuffer));
+		expect(mockFileOps.deleteFile).toHaveBeenCalledExactlyOnceWith(remoteOnly.id);
+		expect(stateManager.getDeltaLink()).toBe('next-delta');
+
+		mockApp.vault.getFiles.mockReturnValue([]);
+		mockFileOps.deleteFile.mockClear();
+		await engine.performSync();
+		expect(mockFileOps.deleteFile).toHaveBeenCalledExactlyOnceWith(remoteOnly.id);
+		expect(stateManager.getPendingReconcileOperations()).toEqual([]);
 	});
 
 	it('skips destructive remote deletes when user declines large-delete confirmation', async () => {

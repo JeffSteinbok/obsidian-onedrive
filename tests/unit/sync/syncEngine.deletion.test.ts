@@ -772,8 +772,7 @@ describe('SyncEngine deletion permutations', () => {
 		}
 	);
 
-	it('clears ghost tracked state before reconcile and drops entries not present in the cloud', async () => {
-		const clearFileStatesSpy = vi.spyOn(stateManager, 'clearFileStates');
+	it('drops ghost tracked entries after a reconcile with no operations', async () => {
 		stateManager.setFileState('ghost.md', {
 			path: 'ghost.md',
 			localMtime: 1,
@@ -792,7 +791,6 @@ describe('SyncEngine deletion permutations', () => {
 
 		await createEngine().reconcileFromCloud();
 
-		expect(clearFileStatesSpy).toHaveBeenCalledTimes(1);
 		expect(stateManager.getFileState('ghost.md')).toBeUndefined();
 		expect(stateManager.getFileState('cloud.md')).toMatchObject({
 			path: 'cloud.md',

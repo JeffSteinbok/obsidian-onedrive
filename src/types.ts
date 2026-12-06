@@ -116,6 +116,7 @@ export interface SyncState {
 	// app-folder query (issue #97). Legacy tokens minted before the fix lack this
 	// and are tossed once so a fresh, subfolder-scoped cursor replaces them.
 	pendingRemoteItems?: PendingRemoteItem[]; // Delta items whose remote work failed
+	pendingReconcileOperations?: ReconcileOperation[];
 	obsidianDeltaLink?: string; // Separate delta cursor for .obsidian scope
 	// Scope used to detect paths entering sync on this device.
 	deviceSyncScope?: SyncScope;
@@ -161,6 +162,12 @@ export enum SyncDirection {
 	CONFLICT = 'conflict',
 	MOVE = 'move', // Atomic move/rename using OneDrive PATCH API
 }
+
+export type ReconcileOperation = { path: string } & (
+	| { direction: SyncDirection.DOWNLOAD; remoteState?: FileState }
+	| { direction: SyncDirection.UPLOAD }
+	| { direction: SyncDirection.DELETE_REMOTE; deleteRemoteId: string }
+);
 
 export type SyncOperation = {
 	path: string;
@@ -385,6 +392,7 @@ export interface PluginSettings {
 		deltaLink?: string;
 		obsidianDeltaLink?: string;
 		pendingRemoteItems?: SyncState['pendingRemoteItems'];
+		pendingReconcileOperations?: SyncState['pendingReconcileOperations'];
 		deviceSyncScope?: SyncState['deviceSyncScope'];
 	};
 	conflictQueue?: PersistedConflictQueue;
