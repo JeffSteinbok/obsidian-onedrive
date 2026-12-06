@@ -3365,6 +3365,56 @@ describe('SyncEngine reconcile from cloud', () => {
 		expect(reloadedState.getPendingReconcileOperations()).toEqual([]);
 	});
 
+	it.each(['tracked', 'untracked'] as const)(
+		'keeps a failed download pending when the cloud listing has no item ID (%s file)',
+		async (tracking) => {
+			const local = makeTFile('stale.md', 99);
+			const remote = makeRemoteFile(local.path, { size: 10 });
+			const incompleteRemote = { ...remote, id: '' };
+			mockApp.vault.getFiles.mockReturnValue([local]);
+			mockApp.vault.getAbstractFileByPath.mockImplementation(
+				(path: string) => path === local.path ? local : null
+			);
+			mockClient.listAllItems.mockResolvedValue([incompleteRemote]);
+			stateManager.setDeltaLink('existing-delta', true);
+			if (tracking === 'tracked') {
+				mockClient.listAllItems.mockResolvedValueOnce([remote]);
+				mockFileOps.downloadFile.mockRejectedValueOnce(new Error('download blocked'));
+				stateManager.setFileState(local.path, {
+					path: local.path, oneDriveId: remote.id, localMtime: local.stat.mtime,
+					size: local.stat.size, remoteHash: 'old-hash', remoteModifiedTime: 0,
+				});
+			}
+			const makeEngine = (state: SyncStateManager) => new SyncEngine(
+				mockApp as any, mockFileOps, mockClient, state, conflictResolver,
+				mockEventManager, '.obsidian', { remoteRoot: '/remote/root' }
+			);
+
+			await expect(makeEngine(stateManager).reconcileFromCloud()).rejects.toThrow('1 operation(s)');
+			expect(stateManager.getDeltaLink()).toBe('existing-delta');
+			expect(stateManager.getFileState(local.path)?.remoteHash)
+				.toBe(tracking === 'tracked' ? 'old-hash' : undefined);
+			mockFileOps.downloadFile.mockClear();
+			const reloadedState = new SyncStateManager();
+			reloadedState.loadState(JSON.parse(JSON.stringify(stateManager.prepareForSave())));
+			const engine = makeEngine(reloadedState);
+
+			await engine.performSync();
+			expect(reloadedState.getPendingReconcileOperations()).toEqual([
+				expect.objectContaining({ path: local.path, direction: SyncDirection.DOWNLOAD }),
+			]);
+			expect(mockFileOps.downloadFile).not.toHaveBeenCalled();
+
+			mockClient.listAllItems.mockResolvedValue([remote]);
+			await engine.performSync();
+			expect(mockFileOps.downloadFile).toHaveBeenCalledExactlyOnceWith(remote.id);
+			expect(mockFileOps.uploadFile).not.toHaveBeenCalled();
+			expect(mockApp.fileManager.trashFile).not.toHaveBeenCalled();
+			expect(reloadedState.getFileState(local.path)?.oneDriveId).toBe(remote.id);
+			expect(reloadedState.getPendingReconcileOperations()).toEqual([]);
+		}
+	);
+
 	it('skips destructive deletes when user declines large-delete confirmation', async () => {
 		// Cloud is empty; local has 10 files — all would be deleted.
 		mockClient.listAllItems.mockResolvedValue([]);
