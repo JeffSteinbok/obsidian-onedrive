@@ -84,7 +84,7 @@ export class ConflictView extends ItemView {
 		});
 		acceptAllCurrent.addEventListener('click', () => {
 			void (async () => {
-				await this.conflictQueue.resolveAll(ConflictResolution.ACCEPT_CURRENT);
+				await this.conflictQueue.resolveAll(ConflictResolution.ACCEPT_CURRENT, entries);
 				await this.onSaveSettings();
 				await this.renderView();
 			})();
@@ -96,7 +96,7 @@ export class ConflictView extends ItemView {
 		});
 		acceptAllIncoming.addEventListener('click', () => {
 			void (async () => {
-				await this.conflictQueue.resolveAll(ConflictResolution.ACCEPT_INCOMING);
+				await this.conflictQueue.resolveAll(ConflictResolution.ACCEPT_INCOMING, entries);
 				await this.onSaveSettings();
 				await this.renderView();
 			})();
@@ -162,7 +162,7 @@ export class ConflictView extends ItemView {
 		});
 		acceptCurrent.addEventListener('click', () => {
 			void (async () => {
-				await this.conflictQueue.resolve(entry.id, ConflictResolution.ACCEPT_CURRENT);
+				await this.conflictQueue.resolve(entry.id, ConflictResolution.ACCEPT_CURRENT, entry);
 				await this.onSaveSettings();
 				await this.renderView();
 			})();
@@ -174,7 +174,7 @@ export class ConflictView extends ItemView {
 		});
 		acceptIncoming.addEventListener('click', () => {
 			void (async () => {
-				await this.conflictQueue.resolve(entry.id, ConflictResolution.ACCEPT_INCOMING);
+				await this.conflictQueue.resolve(entry.id, ConflictResolution.ACCEPT_INCOMING, entry);
 				await this.onSaveSettings();
 				await this.renderView();
 			})();
@@ -186,7 +186,7 @@ export class ConflictView extends ItemView {
 		});
 		acceptBoth.addEventListener('click', () => {
 			void (async () => {
-				await this.conflictQueue.resolve(entry.id, ConflictResolution.ACCEPT_BOTH);
+				await this.conflictQueue.resolve(entry.id, ConflictResolution.ACCEPT_BOTH, entry);
 				await this.onSaveSettings();
 				await this.renderView();
 			})();

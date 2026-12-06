@@ -48,9 +48,11 @@ import '../../setup';
 import { mockApp, makeTFile, makeTFolder } from '../../setup';
 import { SyncEngine } from '../../../src/sync/syncEngine';
 import { SyncStateManager } from '../../../src/sync/syncState';
+import { ConflictQueue } from '../../../src/sync/conflictQueue';
 import { ConflictResolver } from '../../../src/sync/conflictResolver';
 import { shouldSyncVaultPath } from '../../../src/utils/pathUtils';
 import {
+	ConflictResolution,
 	ConflictResolutionStrategy,
 	LocalChangeType,
 	OneDriveError,
@@ -215,6 +217,97 @@ describe('SyncEngine', () => {
 			'.obsidian',
 			{ remoteRoot: '/remote/root' }
 		);
+	});
+
+	it.each([
+		{ localChange: true, fails: false, resolution: ConflictResolution.ACCEPT_INCOMING },
+		{ localChange: false, fails: false, resolution: ConflictResolution.ACCEPT_CURRENT },
+		{ localChange: true, fails: true, resolution: ConflictResolution.ACCEPT_INCOMING },
+	])('refreshes a waiting manual conflict ($localChange dirty, $fails download failure, $resolution)', async ({
+		localChange, fails, resolution,
+	}) => {
+		const path = 'notes/test.md';
+		const file = makeTFile(path, 10, 2_000);
+		mockApp.vault.getAbstractFileByPath.mockReturnValue(file);
+		stateManager.setDeltaLink('base-cursor', true);
+		stateManager.setLastSyncTime(1_000);
+		stateManager.setFileState(path, {
+			path, localMtime: 1_000, size: 10, remoteModifiedTime: 1_000,
+			remoteHash: 'base-hash', oneDriveId: `${path}-id`,
+		});
+		const queue = new ConflictQueue(mockApp as any, stateManager, mockEventManager as any, '.obsidian');
+		conflictResolver.setStrategy(ConflictResolutionStrategy.MANUAL);
+		syncEngine = new SyncEngine(
+			mockApp as any, mockFileOps as any, mockClient as any, stateManager,
+			conflictResolver, mockEventManager as any, '.obsidian',
+			{ remoteRoot: '/remote/root', conflictQueue: queue }
+		);
+
+		const sidecars = new Map<string, ArrayBuffer>();
+		mockApp.vault.adapter.writeBinary.mockImplementation(async (name, bytes) => { sidecars.set(name, bytes); });
+		mockApp.vault.adapter.readBinary.mockImplementation(async (name) => sidecars.get(name));
+		const dirty = [{ path, type: LocalChangeType.MODIFY }];
+		mockEventManager.getDirtyFiles.mockReturnValue(dirty);
+		const oldContent = new Uint8Array([1]).buffer;
+		const newContent = new Uint8Array([2, 3]).buffer;
+		const remoteVersion = (hash: string, bytes: ArrayBuffer, mtime: number) => makeRemoteFile(path, {
+			size: bytes.byteLength,
+			lastModifiedDateTime: new Date(mtime).toISOString(),
+			file: { mimeType: 'text/plain', hashes: { quickXorHash: hash } },
+		});
+		mockClient.getDelta.mockResolvedValueOnce({
+			items: [remoteVersion('old-hash', oldContent, 3_000)], deltaLink: 'old-cursor',
+		});
+		mockFileOps.downloadFile.mockResolvedValueOnce(oldContent);
+		await syncEngine.performSync();
+
+		const [initial] = queue.getAll();
+		expect(initial).toMatchObject({ remoteHash: 'old-hash' });
+		const current = await queue.readCurrentContent(initial.id);
+		mockEventManager.getDirtyFiles.mockReturnValue(localChange ? dirty : []);
+		mockClient.getDelta.mockResolvedValueOnce({
+			items: [remoteVersion('new-hash', newContent, 4_000)], deltaLink: 'new-cursor',
+		});
+		mockFileOps.downloadFile.mockResolvedValue(newContent);
+		if (fails) mockFileOps.downloadFile.mockRejectedValueOnce(new Error('download unavailable'));
+		await syncEngine.performSync();
+
+		expect(stateManager.getDeltaLink()).toBe('new-cursor');
+		expect(stateManager.getPendingRemoteItems()).toEqual([
+			expect.objectContaining({ __resolvedVaultPath: path }),
+		]);
+		if (fails) {
+			expect(await queue.readIncomingContent(initial.id)).toEqual(oldContent);
+			await queue.resolve(initial.id, ConflictResolution.ACCEPT_CURRENT);
+			expect(queue.count).toBe(1);
+
+			// Simulate a restart followed by an empty delta after the cursor advanced.
+			stateManager.loadState(stateManager.prepareForSave());
+			queue.load(queue.prepareForSave());
+			await syncEngine.performSync();
+		}
+
+		expect(queue.getAll()).toEqual([
+			expect.objectContaining({ id: initial.id, remoteHash: 'new-hash', remoteSize: 2 }),
+		]);
+		expect(await queue.readCurrentContent(initial.id)).toEqual(current);
+		mockEventManager.addDirtyFile.mockClear();
+		await queue.resolve(initial.id, resolution, initial);
+		expect(queue.count).toBe(1);
+		expect(mockEventManager.addDirtyFile).not.toHaveBeenCalled();
+		expect(sidecars.has(path)).toBe(false);
+
+		await queue.resolve(initial.id, resolution, queue.getAll()[0]);
+		expect(queue.count).toBe(0);
+		expect(stateManager.getPendingRemoteItems()).toEqual([]);
+		if (resolution === ConflictResolution.ACCEPT_INCOMING) {
+			expect(sidecars.get(path)).toEqual(newContent);
+			expect(stateManager.getFileState(path)?.remoteHash).toBe('new-hash');
+		} else {
+			expect(mockEventManager.addDirtyFile).toHaveBeenCalledWith(path, 'modify');
+			expect(sidecars.has(path)).toBe(false);
+		}
+		expect(mockFileOps.uploadFile).not.toHaveBeenCalled();
 	});
 
 	it.each([true, false])('ignores external files in vault listings and stale retries (first sync: %s)', async (firstSync) => {
