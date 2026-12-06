@@ -1629,7 +1629,7 @@ export class SyncEngine {
 				progressNotice.update(finished, t('progress.syncing'));
 			}
 		};
-		const failures = await this.executeOperations(operations, (operation) => {
+		const failures = await this.executeOperations(operations, this.stateManager, (operation) => {
 			completed++;
 			finished++;
 
@@ -2310,12 +2310,13 @@ export class SyncEngine {
 	/**
 	 * Execute sync operations with limited parallelism.
 	 * Calls onComplete after each operation finishes successfully.
+	 * Reconcile supplies a staging writer so partial results stay out of live state.
 	 */
 	private async executeOperations(
 		operations: SyncOperation[],
+		fileStates: FileStateWriter,
 		onComplete: (operation: SyncOperation) => void,
-		onFailure?: OperationFailureProgressFn,
-		fileStates: FileStateWriter = this.stateManager
+		onFailure?: OperationFailureProgressFn
 	): Promise<SyncOperationFailure[]> {
 		const parallelCount = Math.min(this.maxConcurrentOperations, operations.length);
 		let nextIndex = 0;
@@ -2488,12 +2489,13 @@ export class SyncEngine {
 	 * Download a file from OneDrive
 	 */
 	private async downloadFile(operation: SyncOperation, fileStates: FileStateWriter): Promise<void> {
-		if (!operation.remoteState?.oneDriveId) {
-			logger.warn(`No remote ID for ${operation.path}`);
-			return;
+		const { remoteState } = operation;
+		if (!remoteState?.oneDriveId) {
+			// A skipped transfer must stay pending through retry finalization.
+			throw new Error(`Cannot download ${operation.path}: missing OneDrive item ID`);
 		}
 
-		const content = await this.fileOps.downloadFile(operation.remoteState.oneDriveId);
+		const content = await this.fileOps.downloadFile(remoteState.oneDriveId);
 
 		await this.ensureVaultFolders(operation.path);
 
@@ -2562,10 +2564,10 @@ export class SyncEngine {
 		fileStates.setFileState(operation.path, {
 			path: operation.path,
 			localMtime,
-			remoteHash: operation.remoteState.remoteHash,
+			remoteHash: remoteState.remoteHash,
 			size: content.byteLength,
-			remoteModifiedTime: operation.remoteState.remoteModifiedTime,
-			oneDriveId: operation.remoteState.oneDriveId,
+			remoteModifiedTime: remoteState.remoteModifiedTime,
+			oneDriveId: remoteState.oneDriveId,
 			localContentHash: hashContent(new Uint8Array(content)),
 		});
 
@@ -3421,10 +3423,10 @@ export class SyncEngine {
 				progressNotice.update(completed, t('progress.reconciling'));
 			};
 			try {
-				failures = await this.executeOperations(operations, updateProgress, updateProgress, {
+				failures = await this.executeOperations(operations, {
 					setFileState: (path, state) => { fileStates.set(path, state); },
 					removeFileState: (path) => { fileStates.delete(path); },
-				});
+				}, updateProgress, updateProgress);
 			} finally {
 				progressNotice.hide();
 				progress(undefined);
