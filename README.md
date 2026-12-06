@@ -8,15 +8,7 @@
 
 Sync your Obsidian vault with **OneDrive**. Zero-config for personal Microsoft accounts; work and school (Entra ID) accounts are also supported with a one-time app registration. Mobile-friendly, battery-efficient.
 
-📖 [How It Works](docs/HOW_IT_WORKS.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) · [Advanced Usage](docs/ADVANCED.md) · [Development](docs/DEVELOPMENT.md) · [Postmortem Process](docs/POSTMORTEM.md)
-
-> [!NOTE]
-> **Postmortems run through Steward.** After each bug-fix merge, the
-> maintainer's Orca bot, Steward, runs the postmortem using
-> `.github/skills/postmortem/SKILL.md`. Codex prepares a hardening PR when
-> warranted, Claude reviews it independently, and Steward posts the writeup on
-> the bug issue. The maintainer merges hardening PRs. The GitHub Actions
-> postmortem workflows remain disabled.
+📖 [How It Works](docs/HOW_IT_WORKS.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) · [Advanced Usage](docs/ADVANCED.md) · [Development](docs/DEVELOPMENT.md)
 
 > [!TIP]
 > **🦞 OpenClaw Users** - This pairs well with the [🦞🐚📝 Carapace Obsidian](https://github.com/JeffSteinbok/carapace-obsidian) toolset when integrating these vaults with OpenClaw, so synced vault content can plug directly into your broader tool-driven workflow.
