@@ -220,11 +220,12 @@ describe('SyncEngine', () => {
 	});
 
 	it.each([
-		{ localChange: true, fails: false, resolution: ConflictResolution.ACCEPT_INCOMING },
-		{ localChange: false, fails: false, resolution: ConflictResolution.ACCEPT_CURRENT },
-		{ localChange: true, fails: true, resolution: ConflictResolution.ACCEPT_INCOMING },
-	])('refreshes a waiting manual conflict ($localChange dirty, $fails download failure, $resolution)', async ({
-		localChange, fails, resolution,
+		{ localChange: true, fails: false, reconcileRetry: false, resolution: ConflictResolution.ACCEPT_INCOMING },
+		{ localChange: false, fails: false, reconcileRetry: false, resolution: ConflictResolution.ACCEPT_CURRENT },
+		{ localChange: true, fails: true, reconcileRetry: false, resolution: ConflictResolution.ACCEPT_INCOMING },
+		{ localChange: false, fails: false, reconcileRetry: true, resolution: ConflictResolution.ACCEPT_INCOMING },
+	])('refreshes a waiting manual conflict ($localChange dirty, $fails download failure, $reconcileRetry reconcile retry, $resolution)', async ({
+		localChange, fails, reconcileRetry, resolution,
 	}) => {
 		const path = 'notes/test.md';
 		const file = makeTFile(path, 10, 2_000);
@@ -264,6 +265,8 @@ describe('SyncEngine', () => {
 		const [initial] = queue.getAll();
 		expect(initial).toMatchObject({ remoteHash: 'old-hash' });
 		const current = await queue.readCurrentContent(initial.id);
+		const retry = { path, direction: SyncDirection.UPLOAD } as const;
+		if (reconcileRetry) stateManager.setPendingReconcileOperations([retry]);
 		mockEventManager.getDirtyFiles.mockReturnValue(localChange ? dirty : []);
 		mockClient.getDelta.mockResolvedValueOnce({
 			items: [remoteVersion('new-hash', newContent, 4_000)], deltaLink: 'new-cursor',
@@ -276,6 +279,9 @@ describe('SyncEngine', () => {
 		expect(stateManager.getPendingRemoteItems()).toEqual([
 			expect.objectContaining({ __resolvedVaultPath: path }),
 		]);
+		if (reconcileRetry) {
+			expect(stateManager.getPendingReconcileOperations()).toEqual([retry]);
+		}
 		if (fails) {
 			expect(await queue.readIncomingContent(initial.id)).toEqual(oldContent);
 			await queue.resolve(initial.id, ConflictResolution.ACCEPT_CURRENT);
@@ -308,6 +314,42 @@ describe('SyncEngine', () => {
 			expect(sidecars.has(path)).toBe(false);
 		}
 		expect(mockFileOps.uploadFile).not.toHaveBeenCalled();
+		if (reconcileRetry) {
+			mockApp.vault.readBinary.mockResolvedValue(newContent);
+			await syncEngine.performSync();
+			expect(mockFileOps.uploadFile).toHaveBeenCalledWith(expect.stringContaining(path), newContent);
+			expect(stateManager.getPendingReconcileOperations()).toEqual([]);
+		}
+	});
+
+	it.each([false, true])('keeps the old cursor when the plan drops a waiting conflict (other work: %s)', async (otherWork) => {
+		const path = 'notes/waiting.md';
+		const queue = new ConflictQueue(mockApp as any, stateManager, mockEventManager as any, '.obsidian');
+		vi.spyOn(queue, 'hasConflict').mockImplementation((candidate) => candidate === path);
+		syncEngine = new SyncEngine(
+			mockApp as any, mockFileOps as any, mockClient as any, stateManager,
+			conflictResolver, mockEventManager as any, '.obsidian',
+			{ remoteRoot: '/remote/root', conflictQueue: queue }
+		);
+		stateManager.setDeltaLink('old-cursor', true);
+		stateManager.setLastSyncTime(1_000);
+		const items = [makeRemoteFile(path)];
+		if (otherWork) items.push(makeRemoteFile('notes/unrelated.md'));
+		mockClient.getDelta.mockResolvedValueOnce({ items, deltaLink: 'new-cursor' });
+
+		// Simulate a planner that skips the conflict but forgets to retain its delta.
+		const planOperations = syncEngine['planOperations'].bind(syncEngine);
+		const planner = syncEngine as unknown as { planOperations: typeof planOperations };
+		vi.spyOn(planner, 'planOperations').mockImplementationOnce(async (...args) => {
+			const plan = await planOperations(...args);
+			plan.queuedRemotePaths.clear();
+			return plan;
+		});
+
+		await expect(syncEngine.performSync()).rejects.toThrow(`Missing pending remote change for conflict at ${path}`);
+		expect(stateManager.getDeltaLink()).toBe('old-cursor');
+		expect(stateManager.getLastSyncTime()).toBe(1_000);
+		expect(mockFileOps.downloadFile).toHaveBeenCalledTimes(otherWork ? 1 : 0);
 	});
 
 	it.each([true, false])('ignores external files in vault listings and stale retries (first sync: %s)', async (firstSync) => {
