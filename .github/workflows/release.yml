@@ -63,12 +63,51 @@ jobs:
           echo "version=$NEW_VERSION" >> $GITHUB_OUTPUT
 
       - name: Commit and tag
+        env:
+          RELEASE_BRANCH: ${{ github.ref_name }}
+          VERSION: ${{ steps.bump.outputs.version }}
         run: |
+          base_commit=$(git rev-parse HEAD)
           git add package.json package-lock.json manifest.json versions.json
           git commit -m "Bump version to ${{ steps.bump.outputs.version }}"
-          git tag "${{ steps.bump.outputs.version }}"
-          git push origin HEAD:${{ github.ref_name }}
-          git push origin --tags
+          git tag "$VERSION"
+          branch_ref="refs/heads/$RELEASE_BRANCH"
+          tag_ref="refs/tags/$VERSION"
+          bump_commit=$(git rev-parse HEAD)
+
+          for attempt in 1 2 3; do
+            # The lease also rejects a branch rewind, which could otherwise fast-forward.
+            if output=$(LC_ALL=C git push --porcelain --atomic --no-follow-tags \
+              --force-with-lease="$branch_ref:$base_commit" origin "HEAD:$branch_ref" "$tag_ref" 2>&1); then
+              printf '%s\n' "$output"
+              exit 0
+            fi
+            printf '%s\n' "$output"
+
+            if remote_refs=$(git ls-remote --refs origin "$branch_ref" "$tag_ref"); then
+              remote_branch=$(awk -v ref="$branch_ref" '$2 == ref { print $1 }' <<< "$remote_refs")
+              remote_tag=$(awk -v ref="$tag_ref" '$2 == ref { print $1 }' <<< "$remote_refs")
+              # The server may have accepted both refs before the connection dropped.
+              if [[ "$remote_branch" == "$bump_commit" && "$remote_tag" == "$bump_commit" ]]; then
+                exit 0
+              fi
+              if [[ "$remote_branch" != "$base_commit" ]]; then
+                echo "::error::$branch_ref moved since checkout. Dispatch a new release from the current branch."
+                exit 1
+              fi
+              if [[ -n "$remote_tag" ]]; then
+                echo "::error::$tag_ref already exists on origin."
+                exit 1
+              fi
+            fi
+
+            # Retry the observed generic server refusal and transient transport failures.
+            if [[ "$attempt" == 3 ]] || ! grep -Eq '\[remote rejected\] \(failed\)$|HTTP (408|429|50[0234])([[:space:]]|$)|returned error: (408|429|50[0234])$|Connection (reset|timed out)|remote end hung up unexpectedly|unexpected disconnect' <<< "$output"; then
+              echo "::error::Atomic push of $branch_ref and $tag_ref failed."
+              exit 1
+            fi
+            sleep "$((attempt * 5))"
+          done
 
       - name: Build
         run: npm run build
