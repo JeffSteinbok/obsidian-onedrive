@@ -60,12 +60,30 @@ gh workflow run release.yml -f bump_type=major   # Breaking changes (1.2.3 → 2
 ```
 
 The workflow:
-1. Runs tests
-2. Bumps version in `manifest.json`, `package.json`, and `versions.json`
-3. Commits and tags on `main`
-4. Builds and creates a GitHub release
 
-**Never create releases manually** with `gh release create` — always use the workflow.
+1. Runs tests and bumps the version in `manifest.json`, `package.json`, `package-lock.json`, and `versions.json`.
+2. Builds and attests the artifacts, then uploads `main.js`, `manifest.json`, and `styles.css` to a draft release.
+3. Pushes the version commit and its matching tag to GitHub together in one atomic push.
+4. Publishes the existing draft in a single GitHub CLI call.
+
+Obsidian can see the new manifest version during the short interval between the push and publication. If publication fails, that interval lasts until the draft is published.
+
+Use the workflow to create stable releases. If a run fails after the atomic push, recover by publishing its existing draft. From a checkout with the repository as `origin`, use the version printed by the run and confirm the tag is on `main` before inspecting the release:
+
+```bash
+VERSION=1.2.3 # Replace with the version from the failed run
+git fetch origin main --tags &&
+  git merge-base --is-ancestor "refs/tags/$VERSION" origin/main &&
+  gh release view "$VERSION" --json isDraft,assets --jq '{isDraft, assets: [.assets[].name]}'
+```
+
+If the checks succeed and the release is still a draft with all three assets, publish it:
+
+```bash
+gh release edit "$VERSION" --draft=false --verify-tag
+```
+
+If it is already public with all three assets, recovery is complete. If the tag has yet to be pushed, leave the draft unpublished and dispatch a fresh run from the current branch.
 
 ### Beta Pre-Releases (BRAT)
 
