@@ -1461,6 +1461,7 @@ export default class OneDriveSyncPlugin extends Plugin {
 			return;
 		}
 		this.isSyncing = true;
+		const previousRetries = this.syncStateManager.getPendingReconcileOperations();
 		try {
 			this.setSyncStatus(SyncStatus.SYNCING);
 			const result = await this.syncEngine.reconcileFromCloud();
@@ -1470,6 +1471,14 @@ export default class OneDriveSyncPlugin extends Plugin {
 			this.setSyncStatus(SyncStatus.IDLE);
 		} catch (error) {
 			this.setSyncStatus(SyncStatus.ERROR);
+			const retries = this.syncStateManager.getPendingReconcileOperations();
+			if (retries.length > 0 && retries !== previousRetries) {
+				try {
+					await this.saveSettings();
+				} catch (saveError) {
+					logger.error('Failed to save reconcile retry state:', saveError);
+				}
+			}
 			throw error;
 		} finally {
 			this.isSyncing = false;
@@ -1500,6 +1509,7 @@ export default class OneDriveSyncPlugin extends Plugin {
 			return;
 		}
 		this.isSyncing = true;
+		const previousRetries = this.syncStateManager.getPendingReconcileOperations();
 		try {
 			this.setSyncStatus(SyncStatus.SYNCING);
 			const result = await this.syncEngine.reconcileToCloud();
@@ -1509,6 +1519,14 @@ export default class OneDriveSyncPlugin extends Plugin {
 			this.setSyncStatus(SyncStatus.IDLE);
 		} catch (error) {
 			this.setSyncStatus(SyncStatus.ERROR);
+			const retries = this.syncStateManager.getPendingReconcileOperations();
+			if (retries.length > 0 && retries !== previousRetries) {
+				try {
+					await this.saveSettings();
+				} catch (saveError) {
+					logger.error('Failed to save reconcile retry state:', saveError);
+				}
+			}
 			throw error;
 		} finally {
 			this.isSyncing = false;

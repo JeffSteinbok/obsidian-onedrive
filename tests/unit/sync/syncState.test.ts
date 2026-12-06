@@ -33,7 +33,7 @@ describe('SyncStateManager', () => {
 		stateManager = new SyncStateManager();
 	});
 
-	it('clearFileStates clears file states while preserving folder state and sync metadata', () => {
+	it('replaceFileStates rebuilds file indexes while preserving folder state and sync metadata', () => {
 		stateManager.setLastSyncTime(123456);
 		stateManager.setDeltaLink('main-delta');
 		stateManager.setObsidianDeltaLink('obsidian-delta');
@@ -42,9 +42,12 @@ describe('SyncStateManager', () => {
 		stateManager.setFolderState('folder-1', 'notes');
 		stateManager.setFolderState('folder-2', 'archive');
 
-		stateManager.clearFileStates();
+		const replacement = makeFileState('new.md');
+		stateManager.replaceFileStates(new Map([[replacement.path, replacement]]));
 
-		expect(stateManager.getTrackedPaths()).toEqual([]);
+		expect(stateManager.getTrackedPaths()).toEqual(['new.md']);
+		expect(stateManager.getPathByOneDriveId('new.md-id')).toBe('new.md');
+		expect(stateManager.getPathByOneDriveId('notes/one.md-id')).toBeUndefined();
 		expect(stateManager.getFileState('notes/one.md')).toBeUndefined();
 		expect(stateManager.getFileState('notes/two.md')).toBeUndefined();
 		expect(stateManager.getFolderPathById('folder-1')).toBe('notes');

@@ -48,6 +48,7 @@ const mocks = vi.hoisted(() => {
 		getLastSyncTime: vi.fn().mockReturnValue(0),
 		clearState: vi.fn(),
 		getDeltaLink: vi.fn(),
+		getPendingReconcileOperations: vi.fn().mockReturnValue([]),
 		isFirstSync: vi.fn().mockReturnValue(true),
 	};
 
@@ -412,7 +413,7 @@ describe('OneDriveSyncPlugin', () => {
 	});
 
 	it.each(['reconcileFromCloud', 'reconcileToCloud'] as const)(
-		'%s skips persistence on cancel and saves after completion',
+		'%s saves completed and partially failed reconciles, and skips persistence on cancel',
 		async (reconcile) => {
 			mocks.tokenStorage.hasTokens.mockReturnValue(true);
 			(plugin as any).loadData.mockResolvedValue({
@@ -434,6 +435,14 @@ describe('OneDriveSyncPlugin', () => {
 			await plugin[reconcile]();
 
 			expect(saveSettings).toHaveBeenCalledTimes(1);
+
+			const failure = new Error('Reconcile failed for 1 operation');
+			mocks.syncEngine[reconcile].mockRejectedValueOnce(failure);
+			mocks.syncStateManager.getPendingReconcileOperations
+				.mockReturnValueOnce([])
+				.mockReturnValueOnce([{ path: 'failed.md', direction: 'download' }]);
+			await expect(plugin[reconcile]()).rejects.toBe(failure);
+			expect(saveSettings).toHaveBeenCalledTimes(2);
 		}
 	);
 
