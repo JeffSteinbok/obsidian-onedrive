@@ -559,6 +559,16 @@ export class SyncEngine {
 				}
 			}
 
+			// Record already-waiting conflicts independently of the plan. The plan
+			// can defer their delta items, but the checkpoint must retain them.
+			const waitingConflictPaths = new Set<string>();
+			if (this.conflictQueue) {
+				for (const item of plannableRemoteChanges) {
+					const path = this.remotePathToVaultPath(item);
+					if (this.conflictQueue.hasConflict(path)) waitingConflictPaths.add(path);
+				}
+			}
+
 			// Phase 3: Diff local vs remote to produce upload/download/conflict ops
 			const { operations, comparisonFailures, scopeComparisonPaths, queuedRemotePaths } = await this.planOperations(
 				localChanges,
@@ -615,6 +625,20 @@ export class SyncEngine {
 			}
 
 			const completedScope = copySyncScope(this.currentSyncScope());
+			const checkpointDelta = (pendingItems: ReadonlyMap<string, PendingRemoteItem>) => {
+				for (const path of waitingConflictPaths) {
+					if (!pendingItems.has(path)) {
+						throw new Error(`Missing pending remote change for conflict at ${path}`);
+					}
+				}
+				this.stateManager.setDeviceSyncScope(completedScope);
+				this.stateManager.setPendingRemoteItems([...pendingItems.values()]);
+				this.stateManager.setDeltaLink(deltaResponse.deltaLink, true);
+				if (obsidianDeltaResponse) {
+					this.stateManager.setObsidianDeltaLink(obsidianDeltaResponse.deltaLink);
+				}
+				this.stateManager.setLastSyncTime(Date.now());
+			};
 
 			if (operations.length === 0 && comparisonFailures.size === 0 && queuedRemotePaths.size === 0) {
 				if (isFirstSync && localChanges.length === 0 && remoteChanges.length === 0) {
@@ -628,14 +652,8 @@ export class SyncEngine {
 					logger.info('Everything up to date — no operations needed');
 				}
 				if (folderChanges.length === 0 && deletedFolderPaths.length === 0) {
+					checkpointDelta(new Map());
 					this.finishReconcileRetries(attemptedPaths, []);
-					this.stateManager.setDeviceSyncScope(completedScope);
-					this.stateManager.setPendingRemoteItems([]);
-					this.stateManager.setDeltaLink(deltaResponse.deltaLink, true);
-					if (obsidianDeltaResponse) {
-						this.stateManager.setObsidianDeltaLink(obsidianDeltaResponse.deltaLink);
-					}
-					this.stateManager.setLastSyncTime(Date.now());
 					this.eventManager.markInitialSyncDone();
 					return;
 				}
@@ -669,7 +687,6 @@ export class SyncEngine {
 				this.eventManager.removeDirtyPaths(downloadedPaths);
 			}
 
-			this.stateManager.setDeviceSyncScope(completedScope);
 			// Store remote retries alongside the cursors, so failed transfers
 			// can be retried after a restart without replaying either stream.
 			const previousPending = new Map(this.stateManager.getPendingRemoteItems()
@@ -702,12 +719,7 @@ export class SyncEngine {
 					pendingItems.set(path, pendingItem);
 				}
 			}
-			this.stateManager.setPendingRemoteItems([...pendingItems.values()]);
-			this.stateManager.setDeltaLink(deltaResponse.deltaLink, true);
-			if (obsidianDeltaResponse) {
-				this.stateManager.setObsidianDeltaLink(obsidianDeltaResponse.deltaLink);
-			}
-			this.stateManager.setLastSyncTime(Date.now());
+			checkpointDelta(pendingItems);
 
 			if (failedPaths.length === 0 && conflictedPaths.length === 0) {
 				this.eventManager.clearDirtyFiles();
@@ -3347,8 +3359,10 @@ export class SyncEngine {
 		retries: ReconcileOperation[];
 		attemptedPaths: Set<string>;
 	}> {
+		// A waiting manual conflict owns this path until resolution. Leave its
+		// reconcile retry pending and let the normal planner retain newer deltas.
 		const pending = this.stateManager.getPendingReconcileOperations().filter(({ path, direction }) =>
-			this.shouldSyncPath(path) && !this.shouldIgnorePath(path, ignoreMatchers) &&
+			!this.conflictQueue?.hasConflict(path) && this.shouldSyncPath(path) && !this.shouldIgnorePath(path, ignoreMatchers) &&
 			(!this.isPullOnlyMode() || direction === SyncDirection.DOWNLOAD)
 		);
 		const attemptedPaths = new Set(pending.map(({ path }) => path));
