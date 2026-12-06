@@ -210,6 +210,8 @@ export type LargeDeleteWarningHandler = (
  * Avoids circular import with the full ConflictQueue class.
  */
 export interface SyncEngineConflictQueue {
+	setSyncInProgress(inProgress: boolean): void;
+	refreshIncoming(item: PendingRemoteItem, download: (id: string) => Promise<ArrayBuffer>): Promise<void>;
 	/** Check if a conflict exists for the given path */
 	hasConflict(path: string): boolean;
 	/** Add a new conflict to the queue */
@@ -321,6 +323,7 @@ export interface ConflictEntry {
 	remoteSize: number;
 	remoteOneDriveId: string;
 	remoteHash: string;
+	incomingFile?: 'incoming' | 'incoming-next';
 	createdAt: number;
 	isTextFile: boolean;
 }

@@ -498,6 +498,7 @@ export class SyncEngine {
 			}
 		};
 
+		this.conflictQueue?.setSyncInProgress(true);
 		try {
 			this.scopeSnapshot = copySyncScope(this.readSyncScope());
 			progress(t('progress.starting'));
@@ -559,7 +560,7 @@ export class SyncEngine {
 			}
 
 			// Phase 3: Diff local vs remote to produce upload/download/conflict ops
-			const { operations, comparisonFailures, scopeComparisonPaths } = await this.planOperations(
+			const { operations, comparisonFailures, scopeComparisonPaths, queuedRemotePaths } = await this.planOperations(
 				localChanges,
 				plannableRemoteChanges,
 				isFirstSync,
@@ -615,7 +616,7 @@ export class SyncEngine {
 
 			const completedScope = copySyncScope(this.currentSyncScope());
 
-			if (operations.length === 0 && comparisonFailures.size === 0) {
+			if (operations.length === 0 && comparisonFailures.size === 0 && queuedRemotePaths.size === 0) {
 				if (isFirstSync && localChanges.length === 0 && remoteChanges.length === 0) {
 					logger.info(
 						'First sync with no local dirty files and empty remote — nothing to do. Edit or create files, then sync again.'
@@ -685,7 +686,7 @@ export class SyncEngine {
 				const sourcePath = this.remotePathToVaultPath(item);
 				const movedTo = movedRemoteChanges.get(sourcePath);
 				const path = movedTo ?? sourcePath;
-				if (movedTo || remoteRetryPaths.has(sourcePath) || comparisonFailures.has(sourcePath)) {
+				if (movedTo || remoteRetryPaths.has(sourcePath) || comparisonFailures.has(sourcePath) || queuedRemotePaths.has(sourcePath)) {
 					const previous = previousPending.get(sourcePath);
 					const local = this.app.vault.getAbstractFileByPath(path);
 					const localStat = previous
@@ -751,11 +752,25 @@ export class SyncEngine {
 				this.eventManager.requeueChanges(retryableFolderChanges);
 			}
 
+			// Retain these changes until the user resolves the refreshed snapshot.
+			// If fetching or writing the snapshot fails, the next delta run retries it.
+			let conflictRefreshFailures = 0;
+			for (const path of queuedRemotePaths) {
+				const item = pendingItems.get(path);
+				if (!item?.file || item.deleted) continue;
+				try {
+					await this.conflictQueue?.refreshIncoming(item, (id) => this.fileOps.downloadFile(id));
+				} catch (error) {
+					conflictRefreshFailures++;
+					logger.warn(`Could not refresh incoming conflict for ${path}; will retry next sync`, error);
+				}
+			}
+
 			logger.debug('Sync operations finished');
 			this.eventManager.markInitialSyncDone();
 
 			const syncedCount = completed - conflictedPaths.length;
-			const retryCount = failedPaths.length + comparisonFailures.size;
+			const retryCount = failedPaths.length + comparisonFailures.size + conflictRefreshFailures;
 			if (retryCount > 0 && this.shouldNotifyError()) {
 				const lockedCount = deferredPaths.length;
 				new Notice(
@@ -799,6 +814,7 @@ export class SyncEngine {
 			throw error;
 		} finally {
 			this.scopeSnapshot = undefined;
+			this.conflictQueue?.setSyncInProgress(false);
 		}
 	}
 
@@ -1718,6 +1734,7 @@ export class SyncEngine {
 	) {
 		const operations: SyncOperation[] = [];
 		const comparisonFailures = new Set<string>();
+		const queuedRemotePaths = new Set<string>();
 		const scopeComparisonPaths = new Set<string>();
 		const pendingItems = this.stateManager.getPendingRemoteItems();
 		const pendingPaths = new Set(pendingItems.map((item) => item.__resolvedVaultPath));
@@ -1729,7 +1746,11 @@ export class SyncEngine {
 		const remoteByPath = new Map<string, OneDriveItem>();
 		for (const item of remoteChanges) {
 			const vaultPath = this.remotePathToVaultPath(item);
-			remoteByPath.set(vaultPath, item);
+			if (this.conflictQueue?.hasConflict(vaultPath)) {
+				queuedRemotePaths.add(vaultPath);
+			} else {
+				remoteByPath.set(vaultPath, item);
+			}
 		}
 
 		// Paths returning to scope have no shared base. Compare any surviving
@@ -1741,7 +1762,6 @@ export class SyncEngine {
 			const configEntering = configPathEntering?.(path) || (pendingComparison && this.isObsidianPath(path));
 			if (!configEntering && !pendingComparison &&
 				!reenteredFolders.some((folder) => path === folder || path.startsWith(`${folder}/`))) continue;
-			if (this.conflictQueue?.hasConflict(path)) continue;
 			scopeComparisonPaths.add(path);
 			let localStat: Awaited<ReturnType<typeof this.getLocalFileStat>>;
 			let localContent: ArrayBuffer | undefined;
@@ -1823,7 +1843,6 @@ export class SyncEngine {
 			// Skip paths with pending conflicts — don't re-process until user resolves
 			if (this.conflictQueue?.hasConflict(change.path)) {
 				logger.debug(`Skipping ${change.path} — pending conflict`);
-				remoteByPath.delete(change.path);
 				continue;
 			}
 
@@ -2002,12 +2021,6 @@ export class SyncEngine {
 		for (const [vaultPath, item] of remoteByPath) {
 			if (localChangedPaths.has(vaultPath)) continue; // Already handled
 
-			// Skip paths with pending conflicts
-			if (this.conflictQueue?.hasConflict(vaultPath)) {
-				logger.debug(`Skipping remote change for ${vaultPath} — pending conflict`);
-				continue;
-			}
-
 			if (item.deleted) {
 				// Remote delete — delete locally (vault files or config files via adapter)
 				const file = this.app.vault.getAbstractFileByPath(vaultPath);
@@ -2068,7 +2081,7 @@ export class SyncEngine {
 			});
 		}
 
-		return { operations, comparisonFailures, scopeComparisonPaths };
+		return { operations, comparisonFailures, scopeComparisonPaths, queuedRemotePaths };
 	}
 
 	/**

@@ -241,7 +241,11 @@ describe('SyncEngine additional (hidden) sync folders', () => {
 
 		it('queues a manual conflict when the strategy is manual', async () => {
 			conflictResolver = new ConflictResolver(ConflictResolutionStrategy.MANUAL);
-			const conflictQueue = { add: vi.fn().mockResolvedValue(undefined), hasConflict: vi.fn().mockReturnValue(false) };
+			const conflictQueue = {
+				add: vi.fn().mockResolvedValue(undefined),
+				hasConflict: vi.fn().mockReturnValue(false),
+				setSyncInProgress: vi.fn(),
+			};
 			track('.claude/CLAUDE.md');
 			setHiddenDisk({ '.claude/CLAUDE.md': { mtime: 5_000, size: 3 } });
 			mockClient.getDelta.mockResolvedValue({
