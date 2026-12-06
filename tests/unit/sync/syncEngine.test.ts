@@ -310,6 +310,36 @@ describe('SyncEngine', () => {
 		expect(mockFileOps.uploadFile).not.toHaveBeenCalled();
 	});
 
+	it.each([false, true])('keeps the old cursor when the plan drops a waiting conflict (other work: %s)', async (otherWork) => {
+		const path = 'notes/waiting.md';
+		const queue = new ConflictQueue(mockApp as any, stateManager, mockEventManager as any, '.obsidian');
+		vi.spyOn(queue, 'hasConflict').mockImplementation((candidate) => candidate === path);
+		syncEngine = new SyncEngine(
+			mockApp as any, mockFileOps as any, mockClient as any, stateManager,
+			conflictResolver, mockEventManager as any, '.obsidian',
+			{ remoteRoot: '/remote/root', conflictQueue: queue }
+		);
+		stateManager.setDeltaLink('old-cursor', true);
+		stateManager.setLastSyncTime(1_000);
+		const items = [makeRemoteFile(path)];
+		if (otherWork) items.push(makeRemoteFile('notes/unrelated.md'));
+		mockClient.getDelta.mockResolvedValueOnce({ items, deltaLink: 'new-cursor' });
+
+		// Simulate a planner that skips the conflict but forgets to retain its delta.
+		const planOperations = syncEngine['planOperations'].bind(syncEngine);
+		const planner = syncEngine as unknown as { planOperations: typeof planOperations };
+		vi.spyOn(planner, 'planOperations').mockImplementationOnce(async (...args) => {
+			const plan = await planOperations(...args);
+			plan.queuedRemotePaths.clear();
+			return plan;
+		});
+
+		await expect(syncEngine.performSync()).rejects.toThrow(`Missing pending remote change for conflict at ${path}`);
+		expect(stateManager.getDeltaLink()).toBe('old-cursor');
+		expect(stateManager.getLastSyncTime()).toBe(1_000);
+		expect(mockFileOps.downloadFile).toHaveBeenCalledTimes(otherWork ? 1 : 0);
+	});
+
 	it.each([true, false])('ignores external files in vault listings and stale retries (first sync: %s)', async (firstSync) => {
 		const openPath = 'file:/Users/example/open.md';
 		const closedPath = 'file:/Users/example/closed.md';
