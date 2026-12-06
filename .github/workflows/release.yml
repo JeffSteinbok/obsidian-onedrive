@@ -18,6 +18,11 @@ permissions:
   id-token: write
   attestations: write
 
+# Stable versions share one tag namespace across branches.
+concurrency:
+  group: stable-release
+  cancel-in-progress: false
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -61,6 +66,49 @@ jobs:
           NEW_VERSION=$(node -p "require('./package.json').version")
           echo "New version: $NEW_VERSION"
           echo "version=$NEW_VERSION" >> $GITHUB_OUTPUT
+
+      - name: Build
+        run: npm run build
+
+      - name: Attest build artifacts
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            main.js
+            styles.css
+
+      - name: Check release refs before uploading
+        env:
+          RELEASE_BRANCH: ${{ github.ref_name }}
+          VERSION: ${{ steps.bump.outputs.version }}
+        run: |
+          branch_ref="refs/heads/$RELEASE_BRANCH"
+          tag_ref="refs/tags/$VERSION"
+          remote_refs=$(git ls-remote --refs origin "$branch_ref" "$tag_ref")
+          remote_branch=$(awk -v ref="$branch_ref" '$2 == ref { print $1 }' <<< "$remote_refs")
+          remote_tag=$(awk -v ref="$tag_ref" '$2 == ref { print $1 }' <<< "$remote_refs")
+          if [[ -n "$remote_tag" ]]; then
+            echo "::error::$tag_ref already exists. If the release is still a draft, follow the recovery steps in docs/DEVELOPMENT.md."
+            exit 1
+          fi
+          if [[ "$remote_branch" != "$(git rev-parse HEAD)" ]]; then
+            echo "::error::$branch_ref moved since checkout. Dispatch a new release from the current branch."
+            exit 1
+          fi
+
+      - name: Upload assets to draft release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.bump.outputs.version }}
+          name: ${{ steps.bump.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          draft: true
+          fail_on_unmatched_files: true
+          generate_release_notes: true
+          files: |
+            main.js
+            manifest.json
+            styles.css
 
       - name: Commit and tag
         env:
@@ -109,24 +157,8 @@ jobs:
             sleep "$((attempt * 5))"
           done
 
-      - name: Build
-        run: npm run build
-
-      - name: Attest build artifacts
-        uses: actions/attest-build-provenance@v2
-        with:
-          subject-path: |
-            main.js
-            styles.css
-
-      - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ steps.bump.outputs.version }}
-          name: ${{ steps.bump.outputs.version }}
-          draft: true
-          generate_release_notes: true
-          files: |
-            main.js
-            manifest.json
-            styles.css
+      - name: Publish draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.bump.outputs.version }}
+        run: gh release edit "$VERSION" --draft=false --verify-tag
