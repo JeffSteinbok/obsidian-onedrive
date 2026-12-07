@@ -12,7 +12,7 @@
 
 Whenever a bug-fix PR is merged, run a structured postmortem that goes beyond
 "the fix works" and asks **why the bug was possible at all**, then make code and
-test changes that make a whole *class* of similar bugs harder to reintroduce.
+test changes that make a whole _class_ of similar bugs harder to reintroduce.
 
 A fix removes one bug. A good postmortem removes the conditions that let it exist.
 
@@ -59,7 +59,7 @@ Stop at the first "why" whose answer is genuinely outside the codebase's control
 ### 4. Decide hardening actions
 
 From the deepest actionable "why", choose concrete changes that prevent the
-*class* of bug, not just the one instance. Prefer, in order:
+_class_ of bug, not just the one instance. Prefer, in order:
 
 1. **Make illegal states unrepresentable** (types, exhaustive switches, invariants).
 2. **Assertions / guards** at the boundary where the bad assumption lived, with a
@@ -106,6 +106,7 @@ Do **not** refactor unrelated code. Keep changes surgical and reviewable.
 **Regression?** <Yes/No + introducing commit/PR, or "latent gap since <commit>">
 
 ### 5 Whys
+
 1. **Why?** …
 2. **Why?** …
 3. **Why?** …
@@ -113,14 +114,17 @@ Do **not** refactor unrelated code. Keep changes surgical and reviewable.
 5. **Why (root)?** …
 
 ### How we missed it
+
 <the specific missing test dimension / coverage gap>
 
 ### Hardening (this PR: #<hardening-PR>)
+
 - <invariant/type/guard added>
 - <regression test + generalized sibling-case tests>
 - <docs of the invariant, if any>
 
 ### Follow-ups (optional)
+
 - <anything out of scope for one PR>
 ```
 

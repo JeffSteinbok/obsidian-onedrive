@@ -17,6 +17,7 @@ Create a `.syncIgnore` file at your vault root to exclude files and folders from
 - Use `**` to match across folder levels, as in `attachments/**/scratch.md`.
 
 **Example `.syncIgnore`:**
+
 ```
 # Don't sync my private notes
 private/
@@ -33,11 +34,11 @@ attachments/videos/
 
 Settings → OneDrive Sync → Authentication → **Account type** controls which Microsoft identity authority the plugin signs in against:
 
-| Account type | Use for | Custom client ID |
-| ------------ | ------- | ----------------- |
-| **Personal** (default) | Consumer Microsoft accounts (outlook.com, hotmail.com, live.com) | Optional |
-| **Work or school (any organization)** | An Entra ID (Azure AD) work or school account, without pinning a specific tenant | **Required** |
-| **Work or school (specific organization)** | One named Entra ID tenant, identified by its tenant ID | **Required** |
+| Account type                               | Use for                                                                          | Custom client ID |
+| ------------------------------------------ | -------------------------------------------------------------------------------- | ---------------- |
+| **Personal** (default)                     | Consumer Microsoft accounts (outlook.com, hotmail.com, live.com)                 | Optional         |
+| **Work or school (any organization)**      | An Entra ID (Azure AD) work or school account, without pinning a specific tenant | **Required**     |
+| **Work or school (specific organization)** | One named Entra ID tenant, identified by its tenant ID                           | **Required**     |
 
 Personal accounts keep working exactly as before — this setting defaults to Personal and existing installs are unaffected. Work and school accounts (OneDrive for Business, backed by SharePoint Online) need their own app registration, covered below.
 
@@ -72,6 +73,7 @@ The client ID bundled with the plugin is registered for **personal Microsoft acc
 9. Click **Grant admin consent** — many tenants require this before any user can sign in, regardless of the permissions requested
 
 Then in Settings → OneDrive Sync:
+
 1. Set **Account type** to the matching work/school option
 2. For "specific organization", paste the **Tenant ID**
 3. Paste the **Application (client) ID** into **Custom client ID** — this field becomes required (not optional) once account type is not Personal
@@ -91,40 +93,44 @@ Then in Settings → OneDrive Sync:
 
 These settings are available under Settings → OneDrive Sync → Advanced:
 
-| Setting | Description |
-| ------- | ----------- |
-| **Log Level** | Controls how much detail is written to the console and vault log file. Set to Debug for troubleshooting. |
-| **Large Delete Warning Threshold** | Pause and ask before a sync that would delete this many files. Helps catch unintended remote deletions. Set to 0 to disable. |
-| **Reset Sync Token** | Force a full re-read from OneDrive on the next sync. Use if files appear missing or out of date. Upload-biased: local-only files will be re-uploaded. |
-| **Reconcile from Cloud** | Treat cloud as authoritative. Deletes local files that no longer exist in OneDrive and downloads anything missing. Planned changes require confirmation. |
-| **Account Type** | Personal, work/school (any organization), or work/school (specific organization). See [Account Types](#account-types) above. |
-| **Tenant ID** | Only shown for the "specific organization" account type. |
-| **Custom Client ID** | Use your own Azure AD app registration (see above). Required — not optional — for work and school accounts. |
+| Setting                            | Description                                                                                                                                              |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Log Level**                      | Controls how much detail is written to the console and vault log file. Set to Debug for troubleshooting.                                                 |
+| **Large Delete Warning Threshold** | Pause and ask before a sync that would delete this many files. Helps catch unintended remote deletions. Set to 0 to disable.                             |
+| **Reset Sync Token**               | Force a full re-read from OneDrive on the next sync. Use if files appear missing or out of date. Upload-biased: local-only files will be re-uploaded.    |
+| **Reconcile from Cloud**           | Treat cloud as authoritative. Deletes local files that no longer exist in OneDrive and downloads anything missing. Planned changes require confirmation. |
+| **Account Type**                   | Personal, work/school (any organization), or work/school (specific organization). See [Account Types](#account-types) above.                             |
+| **Tenant ID**                      | Only shown for the "specific organization" account type.                                                                                                 |
+| **Custom Client ID**               | Use your own Azure AD app registration (see above). Required — not optional — for work and school accounts.                                              |
 
 ## Experimental Settings
 
 These settings may improve performance but are not fully tested. Use at your own risk.
 
-| Setting | Default | Description |
-| ------- | ------- | ----------- |
-| **Skip folder existence checks** | ON | Skip API calls to verify folders exist before uploading. OneDrive auto-creates parent folders on PUT, so this is safe and reduces API calls during large syncs. |
-| **Max concurrent operations** | 4 | Maximum number of parallel upload/download operations. Higher values (8-12) may speed up large initial syncs but could hit rate limits. Values above 16 are not recommended. |
-| **Use atomic moves** | ON | Use OneDrive's native PATCH API to move/rename files instead of delete + re-upload. More efficient (no re-upload needed) and avoids duplicate files if sync state is lost. |
+| Setting                          | Default | Description                                                                                                                                                                  |
+| -------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Skip folder existence checks** | ON      | Skip API calls to verify folders exist before uploading. OneDrive auto-creates parent folders on PUT, so this is safe and reduces API calls during large syncs.              |
+| **Max concurrent operations**    | 4       | Maximum number of parallel upload/download operations. Higher values (8-12) may speed up large initial syncs but could hit rate limits. Values above 16 are not recommended. |
+| **Use atomic moves**             | ON      | Use OneDrive's native PATCH API to move/rename files instead of delete + re-upload. More efficient (no re-upload needed) and avoids duplicate files if sync state is lost.   |
 
 ### When to adjust experimental settings
 
 **Large vault initial sync (3000+ files):**
+
 - Try increasing **Max concurrent operations** to 8 or 12
 - Keep **Skip folder existence checks** ON (default)
 
 **Rate limit errors (429 responses):**
+
 - Decrease **Max concurrent operations** to 2-3
 - The plugin has built-in retry with backoff, but reducing concurrency helps avoid hitting limits
 
 **Upload failures with "folder not found" errors:**
+
 - Try disabling **Skip folder existence checks** (rare edge case)
 
 **Duplicate files appearing after moves/renames:**
+
 - Ensure **Use atomic moves** is ON (default)
 - If you see duplicates, check logs for "no tracked state for old path" warnings — this indicates the old location couldn't be found in sync state
 

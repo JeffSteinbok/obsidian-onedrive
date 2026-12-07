@@ -79,7 +79,8 @@ export const en = {
 			engineNotInitialized: 'Sync engine not initialized. Please reconnect.',
 			initializing: 'Sync is still initializing. Please try again in a moment.',
 			alreadyInProgress: 'Sync already in progress',
-			resolveConflictsBeforeAccessModeChange: 'Resolve pending sync conflicts before changing access mode.',
+			resolveConflictsBeforeAccessModeChange:
+				'Resolve pending sync conflicts before changing access mode.',
 			failed: 'Sync failed: {{message}}',
 			folderSet: 'Sync folder set to: {{path}}',
 			folderSetShared: 'Sync folder set to: {{path}} (shared)',
@@ -99,7 +100,8 @@ export const en = {
 				'OneDrive sync: {{syncedCount}} {{fileLabel}} synced, {{conflictCount}} {{conflictLabel}} need resolution',
 			completedWithDeferred:
 				'OneDrive sync: {{syncedCount}} {{fileLabel}} synced; {{retryCount}} {{retryLabel}} will retry automatically ({{lockedCount}} locked/deferred)',
-			folderChangesFailed: 'OneDrive sync: {{count}} folder change(s) couldn\'t be applied on OneDrive. Enable debug logging for details.',
+			folderChangesFailed:
+				"OneDrive sync: {{count}} folder change(s) couldn't be applied on OneDrive. Enable debug logging for details.",
 			engineFailed: 'OneDrive sync failed: {{message}}',
 		},
 		reconcile: {
@@ -227,7 +229,7 @@ export const en = {
 				workSchool: 'Work or school (any organization)',
 				tenant: 'Work or school (specific organization)',
 				tenantIdName: 'Tenant ID',
-				tenantIdDesc: "The Entra ID tenant (directory) ID to sign in against.",
+				tenantIdDesc: 'The Entra ID tenant (directory) ID to sign in against.',
 				tenantIdPlaceholder: 'e.g. 11111111-1111-1111-1111-111111111111',
 				appFolderUnavailable: 'App Folder mode is unavailable for work and school accounts.',
 				reconnectRequired: ' Changing this requires reconnecting.',
@@ -320,7 +322,7 @@ export const en = {
 			},
 			pluginData: {
 				name: 'Sync plugin data',
-				desc: 'Also sync each plugin\'s data.json settings file. OneDrive Sync\'s own data remains device-local. Warning: plugin data can be device-specific and may cause conflicts; enable only if you understand the plugin\'s sync behaviour.',
+				desc: "Also sync each plugin's data.json settings file. OneDrive Sync's own data remains device-local. Warning: plugin data can be device-specific and may cause conflicts; enable only if you understand the plugin's sync behaviour.",
 			},
 			cssSnippets: {
 				name: 'Sync CSS snippets',
@@ -334,13 +336,15 @@ export const en = {
 				name: 'Additional folders to sync',
 				desc: 'Advanced, this device only: hidden top-level folders (such as .claude) to sync, one per line. A device that does not list a folder neither uploads nor downloads it. Every file inside is checked on each sync, so keep these folders small or use .syncIgnore.',
 				placeholder: '.claude',
-				rejected: 'Ignored {{folders}}: only hidden top-level folders (starting with ".") other than the config folder can be added here.',
+				rejected:
+					'Ignored {{folders}}: only hidden top-level folders (starting with ".") other than the config folder can be added here.',
 			},
 			excludedFolders: {
 				name: 'Excluded folders',
 				desc: 'This device only. Enter one vault-relative folder per line. Each entry excludes that folder and everything under it. Existing files stay on this device and in OneDrive.',
 				placeholder: 'Attachments/PDFs',
-				rejected: 'Ignored {{folders}}. Use vault-relative folder paths without "." or ".." segments.',
+				rejected:
+					'Ignored {{folders}}. Use vault-relative folder paths without "." or ".." segments.',
 			},
 			status: {
 				name: 'Sync status',
@@ -407,25 +411,26 @@ export const en = {
 			},
 		},
 		experimental: {
-				heading: 'Experimental',
-				description: 'These settings may improve performance but are not fully tested. Use at your own risk.',
-				skipFolderChecks: {
-					name: 'Skip folder existence checks',
-					desc: 'Skip API calls to verify folders exist before uploading. OneDrive auto-creates parent folders, so this is usually safe and faster.',
-				},
-					maxConcurrentOperations: {
-						name: 'Max concurrent operations',
-						desc: 'Maximum number of parallel upload/download operations. Higher values may speed up large syncs but could hit rate limits.',
-						placeholder: '4',
-					},
-					useAtomicMoves: {
-						name: 'Use atomic moves',
-						desc: 'Use OneDrive\'s native move API for file renames/moves instead of delete + re-upload. More efficient and avoids duplicate files if sync state is lost.',
-					},
-					pullOnlyMode: {
-						name: 'Pull-only mode (read-only sync)',
-						desc: 'Only download remote changes from OneDrive. Local edits will not be uploaded. Useful for read-only vaults or backup recovery. When disabled, local changes will sync on the next cycle.',
-					},
+			heading: 'Experimental',
+			description:
+				'These settings may improve performance but are not fully tested. Use at your own risk.',
+			skipFolderChecks: {
+				name: 'Skip folder existence checks',
+				desc: 'Skip API calls to verify folders exist before uploading. OneDrive auto-creates parent folders, so this is usually safe and faster.',
+			},
+			maxConcurrentOperations: {
+				name: 'Max concurrent operations',
+				desc: 'Maximum number of parallel upload/download operations. Higher values may speed up large syncs but could hit rate limits.',
+				placeholder: '4',
+			},
+			useAtomicMoves: {
+				name: 'Use atomic moves',
+				desc: "Use OneDrive's native move API for file renames/moves instead of delete + re-upload. More efficient and avoids duplicate files if sync state is lost.",
+			},
+			pullOnlyMode: {
+				name: 'Pull-only mode (read-only sync)',
+				desc: 'Only download remote changes from OneDrive. Local edits will not be uploaded. Useful for read-only vaults or backup recovery. When disabled, local changes will sync on the next cycle.',
+			},
 		},
 	},
 } as const;

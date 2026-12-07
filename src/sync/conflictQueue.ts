@@ -5,9 +5,19 @@
  */
 
 import { App, TFile } from 'obsidian';
-import { ConflictEntry, ConflictResolution, PendingRemoteItem, PersistedConflictQueue } from '../types';
+import {
+	ConflictEntry,
+	ConflictResolution,
+	PendingRemoteItem,
+	PersistedConflictQueue,
+} from '../types';
 import { logger } from '../utils/logger';
-import { createConflictFileName, getParentPath, isTextExtension, normalizePath } from '../utils/pathUtils';
+import {
+	createConflictFileName,
+	getParentPath,
+	isTextExtension,
+	normalizePath,
+} from '../utils/pathUtils';
 import { EventManager } from './eventManager';
 import { SyncStateManager } from './syncState';
 
@@ -116,7 +126,10 @@ export class ConflictQueue {
 		this.syncInProgress = inProgress;
 	}
 
-	async refreshIncoming(item: PendingRemoteItem, download: (id: string) => Promise<ArrayBuffer>): Promise<void> {
+	async refreshIncoming(
+		item: PendingRemoteItem,
+		download: (id: string) => Promise<ArrayBuffer>
+	): Promise<void> {
 		const entry = this.getByPath(item.__resolvedVaultPath);
 		if (!entry || this.resolving.has(entry.id) || this.matchesIncoming(entry, item)) return;
 
@@ -126,7 +139,10 @@ export class ConflictQueue {
 		}
 		// Keep the existing snapshot readable if the new sidecar write fails.
 		const incomingFile = entry.incomingFile === 'incoming-next' ? 'incoming' : 'incoming-next';
-		await this.app.vault.adapter.writeBinary(`${getConflictsDir(this.configDir)}/${entry.id}/${incomingFile}`, content);
+		await this.app.vault.adapter.writeBinary(
+			`${getConflictsDir(this.configDir)}/${entry.id}/${incomingFile}`,
+			content
+		);
 		this.entries.set(entry.id, {
 			...entry,
 			incomingFile,
@@ -139,24 +155,35 @@ export class ConflictQueue {
 	}
 
 	private matchesIncoming(entry: ConflictEntry, item: PendingRemoteItem): boolean {
-		return entry.remoteOneDriveId === item.id &&
+		return (
+			entry.remoteOneDriveId === item.id &&
 			entry.remoteETag === item.eTag &&
 			entry.remoteModifiedTime === new Date(item.lastModifiedDateTime).getTime() &&
 			entry.remoteHash === (item.file?.hashes?.quickXorHash || '') &&
-			(item.size === undefined || entry.remoteSize === item.size);
+			(item.size === undefined || entry.remoteSize === item.size)
+		);
 	}
 
 	/**
 	 * Resolve a single conflict. A view can supply the snapshot it displayed.
 	 */
-	async resolve(id: string, resolution: ConflictResolution, displayedEntry?: ConflictEntry): Promise<void> {
+	async resolve(
+		id: string,
+		resolution: ConflictResolution,
+		displayedEntry?: ConflictEntry
+	): Promise<void> {
 		const entry = this.entries.get(id);
-		if (!entry || this.syncInProgress || this.resolving.has(id) || (displayedEntry && displayedEntry !== entry)) {
+		if (
+			!entry ||
+			this.syncInProgress ||
+			this.resolving.has(id) ||
+			(displayedEntry && displayedEntry !== entry)
+		) {
 			return;
 		}
-		const incoming = this.stateManager.getPendingRemoteItems().find(
-			(item) => item.__resolvedVaultPath === entry.path && item.file && !item.deleted
-		);
+		const incoming = this.stateManager
+			.getPendingRemoteItems()
+			.find((item) => item.__resolvedVaultPath === entry.path && item.file && !item.deleted);
 		if (incoming && !this.matchesIncoming(entry, incoming)) {
 			logger.warn(`Cannot resolve ${entry.path} until its incoming snapshot is refreshed`);
 			return;
@@ -195,10 +222,17 @@ export class ConflictQueue {
 			}
 			await this.removeEntry(id);
 			// Consume only the remote version covered by the user's decision.
-			this.stateManager.setPendingRemoteItems(this.stateManager.getPendingRemoteItems().filter(
-				(item) => item.__resolvedVaultPath !== entry.path || !item.file ||
-					item.deleted || !this.matchesIncoming(entry, item)
-			));
+			this.stateManager.setPendingRemoteItems(
+				this.stateManager
+					.getPendingRemoteItems()
+					.filter(
+						(item) =>
+							item.__resolvedVaultPath !== entry.path ||
+							!item.file ||
+							item.deleted ||
+							!this.matchesIncoming(entry, item)
+					)
+			);
 		} finally {
 			this.resolving.delete(id);
 		}
@@ -207,7 +241,10 @@ export class ConflictQueue {
 	/**
 	 * Resolve all conflicts with the same resolution.
 	 */
-	async resolveAll(resolution: ConflictResolution, displayedEntries = this.getAll()): Promise<void> {
+	async resolveAll(
+		resolution: ConflictResolution,
+		displayedEntries = this.getAll()
+	): Promise<void> {
 		for (const entry of displayedEntries) {
 			await this.resolve(entry.id, resolution, entry);
 		}
@@ -325,7 +362,8 @@ export class ConflictQueue {
 		try {
 			if (await adapter.exists(`${dir}/current`)) await adapter.remove(`${dir}/current`);
 			if (await adapter.exists(`${dir}/incoming`)) await adapter.remove(`${dir}/incoming`);
-			if (await adapter.exists(`${dir}/incoming-next`)) await adapter.remove(`${dir}/incoming-next`);
+			if (await adapter.exists(`${dir}/incoming-next`))
+				await adapter.remove(`${dir}/incoming-next`);
 			if (await adapter.exists(dir)) await adapter.rmdir(dir, false);
 		} catch (error) {
 			logger.warn(`Failed to clean up conflict files for ${id}:`, error);

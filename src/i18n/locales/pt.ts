@@ -60,7 +60,8 @@ export const pt = {
 			customClientIdRequired:
 				'Contas de trabalho ou escola exigem um ID de cliente personalizado. Consulte a documentação de configuração para registrar seu próprio aplicativo.',
 			tenantIdRequired: 'Um ID de locatário é necessário para o tipo de conta locatário.',
-			reconnectRequiredIdentityChanged: 'Configurações da conta alteradas. Por favor, reconecte-se ao OneDrive.',
+			reconnectRequiredIdentityChanged:
+				'Configurações da conta alteradas. Por favor, reconecte-se ao OneDrive.',
 			accessModeSwitchedToFullAccess:
 				'O modo Pasta do aplicativo não está disponível para contas de trabalho ou escola. O modo de acesso foi alterado para Acesso completo.',
 			entra: {
@@ -75,11 +76,13 @@ export const pt = {
 		sync: {
 			stateCleared: 'Estado de sincronização limpo. Executando sincronização completa...',
 			notConnected: 'Não conectado ao OneDrive. Por favor, conecte nas configurações.',
-			selectFolderFirst: 'Por favor, selecione uma pasta de sincronização nas configurações primeiro.',
+			selectFolderFirst:
+				'Por favor, selecione uma pasta de sincronização nas configurações primeiro.',
 			engineNotInitialized: 'Motor de sincronização não inicializado. Por favor, reconecte.',
 			initializing: 'A sincronização ainda está inicializando. Tente novamente em instantes.',
 			alreadyInProgress: 'Sincronização já em andamento',
-			resolveConflictsBeforeAccessModeChange: 'Resolva os conflitos de sincronização pendentes antes de alterar o modo de acesso.',
+			resolveConflictsBeforeAccessModeChange:
+				'Resolva os conflitos de sincronização pendentes antes de alterar o modo de acesso.',
 			failed: 'Sincronização falhou: {{message}}',
 			folderSet: 'Pasta de sincronização definida como: {{path}}',
 			folderSetShared: 'Pasta de sincronização definida como: {{path}} (compartilhada)',
@@ -87,8 +90,10 @@ export const pt = {
 				'Sincronização reiniciada. Cursores delta, estados de arquivos e última sincronização limpos. A próxima sincronização vai reler do OneDrive e reconciliar arquivos locais.',
 			disabledAfterLargeDelete:
 				'Sincronização OneDrive: desabilitada. Investigue as exclusões, depois reative o plugin.',
-			cancelledAfterLargeDelete: 'Sincronização OneDrive: cancelada. As exclusões pendentes não foram aplicadas.',
-			noFilesToSync: 'Sincronização OneDrive: Sem arquivos para sincronizar. Edite ou crie arquivos primeiro.',
+			cancelledAfterLargeDelete:
+				'Sincronização OneDrive: cancelada. As exclusões pendentes não foram aplicadas.',
+			noFilesToSync:
+				'Sincronização OneDrive: Sem arquivos para sincronizar. Edite ou crie arquivos primeiro.',
 			deviceTypeSyncHint:
 				'Dica: "Sincronizar configurações do app" e "Sincronizar plugins" estão desativados por padrão. Ative-os apenas entre tipos de dispositivo semelhantes (desktop↔desktop ou celular↔celular), caso contrário atalhos/layout/plugins podem entrar em conflito.',
 			file: 'arquivo',
@@ -99,12 +104,14 @@ export const pt = {
 				'Sincronização OneDrive: {{syncedCount}} {{fileLabel}} sincronizados, {{conflictCount}} {{conflictLabel}} precisam de resolução',
 			completedWithDeferred:
 				'OneDrive sync: {{syncedCount}} {{fileLabel}} synced; {{retryCount}} {{retryLabel}} will retry automatically ({{lockedCount}} locked/deferred)',
-			folderChangesFailed: 'Sincronização OneDrive: não foi possível aplicar {{count}} alteração(ões) de pasta no OneDrive. Ative o log de depuração para ver os detalhes.',
+			folderChangesFailed:
+				'Sincronização OneDrive: não foi possível aplicar {{count}} alteração(ões) de pasta no OneDrive. Ative o log de depuração para ver os detalhes.',
 			engineFailed: 'Sincronização OneDrive falhou: {{message}}',
 		},
 		reconcile: {
 			notConnected: 'Reconciliar da nuvem: não conectado ao OneDrive.',
-			selectFolderFirst: 'Reconciliar da nuvem: selecione uma pasta de sincronização nas configurações primeiro.',
+			selectFolderFirst:
+				'Reconciliar da nuvem: selecione uma pasta de sincronização nas configurações primeiro.',
 			engineNotInitialized: 'Reconciliar da nuvem: motor de sincronização não inicializado.',
 			alreadyInProgress: 'Reconciliar da nuvem: uma sincronização já está em andamento.',
 			listing: 'Reconciliar da nuvem: listando OneDrive...',
@@ -193,11 +200,14 @@ export const pt = {
 			'Esta sincronização excluiria {{total}} arquivo (limite: {{threshold}}). Revise antes de continuar — isso pode indicar uma alteração remota não intencional ou exclusão local acidental.',
 		summaryFiles:
 			'Esta sincronização excluiria {{total}} arquivos (limite: {{threshold}}). Revise antes de continuar — isso pode indicar uma alteração remota não intencional ou exclusão local acidental.',
-		localDeletesFile: '{{count}} arquivo seria removido deste cofre (causado por alterações remotas)',
+		localDeletesFile:
+			'{{count}} arquivo seria removido deste cofre (causado por alterações remotas)',
 		localDeletesFiles:
 			'{{count}} arquivos seriam removidos deste cofre (causados por alterações remotas)',
-		remoteDeletesFile: '{{count}} arquivo seria removido do OneDrive (causado por exclusões locais)',
-		remoteDeletesFiles: '{{count}} arquivos seriam removidos do OneDrive (causados por exclusões locais)',
+		remoteDeletesFile:
+			'{{count}} arquivo seria removido do OneDrive (causado por exclusões locais)',
+		remoteDeletesFiles:
+			'{{count}} arquivos seriam removidos do OneDrive (causados por exclusões locais)',
 		hint: 'Se você cancelar ou desabilitar, o cursor delta é preservado para que o mesmo plano seja re-verificado na próxima sincronização. Nada foi excluído ainda.',
 		cancelSync: 'Cancelar sincronização',
 		disablePlugin: 'Desabilitar plugin',
@@ -217,15 +227,18 @@ export const pt = {
 				tenantIdName: 'ID do locatário',
 				tenantIdDesc: 'O ID do locatário (diretório) do Entra ID para autenticação.',
 				tenantIdPlaceholder: 'ex. 11111111-1111-1111-1111-111111111111',
-				appFolderUnavailable: 'O modo Pasta do aplicativo não está disponível para contas de trabalho ou escola.',
+				appFolderUnavailable:
+					'O modo Pasta do aplicativo não está disponível para contas de trabalho ou escola.',
 				reconnectRequired: ' Esta alteração requer reconexão.',
 			},
 			accessMode: {
 				name: 'Modo de acesso OneDrive',
 				appFolder: 'Pasta do aplicativo (Recomendado)',
 				fullAccess: 'Acesso completo (Avançado)',
-				appFolderDesc: 'Pasta de aplicativo segura e isolada no OneDrive. Sem configuração necessária.',
-				fullAccessDesc: 'Sincronizar para qualquer pasta, compartilhar com outros. Requer mais permissões.',
+				appFolderDesc:
+					'Pasta de aplicativo segura e isolada no OneDrive. Sem configuração necessária.',
+				fullAccessDesc:
+					'Sincronizar para qualquer pasta, compartilhar com outros. Requer mais permissões.',
 				reconnectRequired: ' Mudar modos pode exigir re-autenticação.',
 			},
 			connectionStatus: {
@@ -322,13 +335,15 @@ export const pt = {
 				name: 'Additional folders to sync',
 				desc: 'Advanced, this device only: hidden top-level folders (such as .claude) to sync, one per line. A device that does not list a folder neither uploads nor downloads it. Every file inside is checked on each sync, so keep these folders small or use .syncIgnore.',
 				placeholder: '.claude',
-				rejected: 'Ignored {{folders}}: only hidden top-level folders (starting with ".") other than the config folder can be added here.',
+				rejected:
+					'Ignored {{folders}}: only hidden top-level folders (starting with ".") other than the config folder can be added here.',
 			},
 			excludedFolders: {
 				name: 'Excluded folders',
 				desc: 'This device only. Enter one vault-relative folder per line. Each entry excludes that folder and everything under it. Existing files stay on this device and in OneDrive.',
 				placeholder: 'Attachments/PDFs',
-				rejected: 'Ignored {{folders}}. Use vault-relative folder paths without "." or ".." segments.',
+				rejected:
+					'Ignored {{folders}}. Use vault-relative folder paths without "." or ".." segments.',
 			},
 			status: {
 				name: 'Status da sincronização',
@@ -396,7 +411,8 @@ export const pt = {
 		},
 		experimental: {
 			heading: 'Experimental',
-			description: 'Estas configurações podem melhorar o desempenho, mas não estão totalmente testadas. Use por sua conta e risco.',
+			description:
+				'Estas configurações podem melhorar o desempenho, mas não estão totalmente testadas. Use por sua conta e risco.',
 			skipFolderChecks: {
 				name: 'Pular verificações de existência de pastas',
 				desc: 'Pular chamadas de API para verificar se pastas existem antes de enviar. OneDrive cria pastas pai automaticamente, então isso geralmente é seguro e mais rápido.',

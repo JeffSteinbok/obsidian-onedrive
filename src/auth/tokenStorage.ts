@@ -65,10 +65,7 @@ export class TokenStorage {
 				// Guard against NaN (comparisons always false). For expiry: 0 = immediately expired,
 				// and only positive expiresIn values are accepted; otherwise safe defaults apply.
 				expiresAt: Number.isFinite(expiresAt) ? expiresAt : 0,
-				expiresIn:
-					(expiresInStr && Number.isFinite(expiresIn) && expiresIn > 0)
-						? expiresIn
-						: 3600,
+				expiresIn: expiresInStr && Number.isFinite(expiresIn) && expiresIn > 0 ? expiresIn : 3600,
 			};
 			logger.debug('Tokens loaded from SecretStorage');
 			return false; // No migration needed

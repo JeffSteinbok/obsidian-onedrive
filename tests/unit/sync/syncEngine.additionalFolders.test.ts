@@ -158,14 +158,18 @@ describe('SyncEngine additional (hidden) sync folders', () => {
 	beforeEach(() => {
 		mockApp.vault.getAbstractFileByPath.mockReset().mockReturnValue(null);
 		mockApp.vault.getFiles.mockReset().mockReturnValue([]);
-		mockApp.vault.getRoot.mockReset().mockReturnValue(Object.assign(new TFolder(), { path: '', children: [] }));
+		mockApp.vault.getRoot
+			.mockReset()
+			.mockReturnValue(Object.assign(new TFolder(), { path: '', children: [] }));
 		mockApp.vault.readBinary.mockReset().mockResolvedValue(new ArrayBuffer(10));
 		mockApp.fileManager.trashFile.mockReset().mockResolvedValue(undefined);
 		mockApp.vault.adapter.exists.mockReset().mockResolvedValue(true);
 		mockApp.vault.adapter.read.mockReset().mockRejectedValue(new Error('missing .syncIgnore'));
 		mockApp.vault.adapter.mkdir.mockReset().mockResolvedValue(undefined);
 		mockApp.vault.adapter.writeBinary.mockReset().mockResolvedValue(undefined);
-		mockApp.vault.adapter.readBinary.mockReset().mockResolvedValue(new Uint8Array([1, 2, 3]).buffer);
+		mockApp.vault.adapter.readBinary
+			.mockReset()
+			.mockResolvedValue(new Uint8Array([1, 2, 3]).buffer);
 		mockApp.vault.adapter.remove.mockReset().mockResolvedValue(undefined);
 		mockApp.vault.rename.mockReset().mockResolvedValue(undefined);
 		mockApp.vault.adapter.stat.mockReset().mockResolvedValue(null);
@@ -175,14 +179,18 @@ describe('SyncEngine additional (hidden) sync folders', () => {
 		stateManager.setLastSyncTime(Date.now());
 		conflictResolver = new ConflictResolver(ConflictResolutionStrategy.CREATE_DUPLICATE);
 		mockFileOps = {
-			uploadFile: vi.fn().mockImplementation((path: string) =>
-				Promise.resolve(makeRemoteFile(path, { id: `${path}-id` }))
-			),
+			uploadFile: vi
+				.fn()
+				.mockImplementation((path: string) =>
+					Promise.resolve(makeRemoteFile(path, { id: `${path}-id` }))
+				),
 			downloadFile: vi.fn().mockResolvedValue(new ArrayBuffer(10)),
 			deleteFile: vi.fn().mockResolvedValue(undefined),
 			moveFile: vi
 				.fn()
-				.mockImplementation((id: string) => Promise.resolve(makeRemoteFile('Attachments/b.png', { id }))),
+				.mockImplementation((id: string) =>
+					Promise.resolve(makeRemoteFile('Attachments/b.png', { id }))
+				),
 		};
 		mockClient = {
 			getDelta: vi.fn().mockResolvedValue({ items: [], deltaLink: 'delta-link-next' }),
@@ -201,10 +209,13 @@ describe('SyncEngine additional (hidden) sync folders', () => {
 		};
 	});
 
-	const writtenPaths = () => mockApp.vault.adapter.writeBinary.mock.calls.map((call) => call[0] as string);
+	const writtenPaths = () =>
+		mockApp.vault.adapter.writeBinary.mock.calls.map((call) => call[0] as string);
 	// uploadFile receives the remote path; map it back to the vault path.
 	const uploadedPaths = () =>
-		mockFileOps.uploadFile.mock.calls.map((call) => (call[0] as string).replace(/^\/remote\/root\//, ''));
+		mockFileOps.uploadFile.mock.calls.map((call) =>
+			(call[0] as string).replace(/^\/remote\/root\//, '')
+		);
 
 	describe('conflicts in an additional folder (#1)', () => {
 		it('uploads the remote edit as a sibling conflict copy on the next sync', async () => {
@@ -213,9 +224,11 @@ describe('SyncEngine additional (hidden) sync folders', () => {
 				'.claude/CLAUDE.md': { mtime: 5_000, size: 3 },
 			};
 			setHiddenDisk(files);
-			mockApp.vault.adapter.writeBinary.mockImplementation(async (path: string, content: ArrayBuffer) => {
-				files[path] = { mtime: 6_000, size: content.byteLength };
-			});
+			mockApp.vault.adapter.writeBinary.mockImplementation(
+				async (path: string, content: ArrayBuffer) => {
+					files[path] = { mtime: 6_000, size: content.byteLength };
+				}
+			);
 			mockClient.getDelta.mockResolvedValueOnce({
 				items: [
 					makeRemoteFile('.claude/CLAUDE.md', {
@@ -228,7 +241,9 @@ describe('SyncEngine additional (hidden) sync folders', () => {
 			const engine = createEngine({ getAdditionalSyncFolders: () => ['.claude'] });
 			await engine.performSync();
 
-			expect(writtenPaths()).toEqual([expect.stringMatching(/^\.claude\/CLAUDE \(conflict .*\)\.md$/)]);
+			expect(writtenPaths()).toEqual([
+				expect.stringMatching(/^\.claude\/CLAUDE \(conflict .*\)\.md$/),
+			]);
 			const [copy] = writtenPaths();
 			expect(stateManager.getFileState(copy)?.oneDriveId).toBeUndefined();
 			expect(mockFileOps.downloadFile).toHaveBeenCalledWith('.claude/CLAUDE.md-id');
@@ -303,7 +318,10 @@ describe('SyncEngine additional (hidden) sync folders', () => {
 						file: {
 							mimeType: 'text/markdown',
 							// sha1 of the bytes [1, 2, 3] returned by adapter.readBinary
-							hashes: { quickXorHash: 'same-hash', sha1Hash: '7037807198C22A7D2B0807371D763779A84FDFCF' },
+							hashes: {
+								quickXorHash: 'same-hash',
+								sha1Hash: '7037807198C22A7D2B0807371D763779A84FDFCF',
+							},
 						},
 					}),
 				],
@@ -428,7 +446,7 @@ describe('SyncEngine additional (hidden) sync folders', () => {
 				deltaLink: 'cursor-next',
 			}));
 
-		it('a staggered first opt-in does not blindly overwrite the other device\'s files', async () => {
+		it("a staggered first opt-in does not blindly overwrite the other device's files", async () => {
 			// Device A already uploaded .claude while this device was not
 			// opted in; this device's cursor has moved past those uploads.
 			stateManager.setDeltaLink('cursor-0');
@@ -451,7 +469,9 @@ describe('SyncEngine additional (hidden) sync folders', () => {
 
 			// Device A's version is kept (conflict copy), and the file that
 			// only exists remotely arrives here.
-			expect(writtenPaths().some((p) => /^\.claude\/CLAUDE \(conflict .*\)\.md$/.test(p))).toBe(true);
+			expect(writtenPaths().some((p) => /^\.claude\/CLAUDE \(conflict .*\)\.md$/.test(p))).toBe(
+				true
+			);
 			expect(writtenPaths()).toContain('.claude/agents/a.md');
 		});
 
@@ -475,14 +495,16 @@ describe('SyncEngine additional (hidden) sync folders', () => {
 			expect(writtenPaths()).toEqual([]);
 
 			await engine.performSync(); // the change is applied now
-			expect(writtenPaths().some((p) => /^\.claude\/CLAUDE \(conflict .*\)\.md$/.test(p))).toBe(true);
+			expect(writtenPaths().some((p) => /^\.claude\/CLAUDE \(conflict .*\)\.md$/.test(p))).toBe(
+				true
+			);
 		});
 
 		// Pins only the gatherLocalChanges snapshot filter: the event is for a
 		// folder this device never listed, with no live scope check involved.
 		// The mid-sync add/remove races are covered with a main.ts-like live
 		// shouldSyncPath in the block below.
-		it('ignores queued vault events for paths outside this sync\'s device scope', async () => {
+		it("ignores queued vault events for paths outside this sync's device scope", async () => {
 			setHiddenDisk({ '.claude/CLAUDE.md': { mtime: 5_000, size: 3 } });
 			mockEventManager.getDirtyFiles.mockReturnValue([
 				{ path: '.claude/CLAUDE.md', type: LocalChangeType.CREATE },
@@ -503,7 +525,10 @@ describe('SyncEngine additional (hidden) sync folders', () => {
 			deltaWithFullListing([
 				makeRemoteFile('.claude/CLAUDE.md', {
 					size: 3,
-					file: { mimeType: 'text/markdown', hashes: { quickXorHash: '.claude/CLAUDE.md-old-hash' } },
+					file: {
+						mimeType: 'text/markdown',
+						hashes: { quickXorHash: '.claude/CLAUDE.md-old-hash' },
+					},
 				}),
 			]);
 			let folders = ['.claude'];
@@ -565,77 +590,88 @@ describe('SyncEngine additional (hidden) sync folders', () => {
 		mockEventManager.getDirtyFiles.mockReturnValue([{ path, type: LocalChangeType.MODIFY }]);
 		stateManager.setDeltaLink('delta-link-current', true);
 		stateManager.setDeviceSyncScope({ includeHiddenFolders: ['.claude'], excludeFolders: [] });
-		mockClient.getDelta.mockResolvedValue({ items: [makeRemoteFile(path)], deltaLink: 'delta-link-next' });
+		mockClient.getDelta.mockResolvedValue({
+			items: [makeRemoteFile(path)],
+			deltaLink: 'delta-link-next',
+		});
 
-		await expect(createEngine({
-			getDeviceSyncFilter: () => ({ includeHiddenFolders: ['.claude'], excludeFolders: [] }),
-		}).performSync()).rejects.toThrow('EPERM');
+		await expect(
+			createEngine({
+				getDeviceSyncFilter: () => ({ includeHiddenFolders: ['.claude'], excludeFolders: [] }),
+			}).performSync()
+		).rejects.toThrow('EPERM');
 
 		expect(mockFileOps.uploadFile).not.toHaveBeenCalled();
 		expect(mockFileOps.downloadFile).not.toHaveBeenCalled();
 		expect(stateManager.getDeltaLink()).toBe('delta-link-current');
 	});
 
-	describe.each(['reconcileFromCloud', 'reconcileToCloud'] as const)('%s local inventory', (reconcile) => {
-		it.each([true, false])('aborts on unreadable local files (listed: %s)', async (listed) => {
-			const path = '.claude/CLAUDE.md';
-			track(path);
-			setHiddenDisk(listed ? { [path]: { mtime: 1, size: 10 } } : {});
-			mockApp.vault.adapter.stat.mockRejectedValue(new Error('EPERM'));
-			mockClient.listAllItems.mockResolvedValue([makeRemoteFile(path)]);
-			const engine = createEngine({
-				getDeviceSyncFilter: () => ({ includeHiddenFolders: ['.claude'], excludeFolders: [] }),
+	describe.each(['reconcileFromCloud', 'reconcileToCloud'] as const)(
+		'%s local inventory',
+		(reconcile) => {
+			it.each([true, false])('aborts on unreadable local files (listed: %s)', async (listed) => {
+				const path = '.claude/CLAUDE.md';
+				track(path);
+				setHiddenDisk(listed ? { [path]: { mtime: 1, size: 10 } } : {});
+				mockApp.vault.adapter.stat.mockRejectedValue(new Error('EPERM'));
+				mockClient.listAllItems.mockResolvedValue([makeRemoteFile(path)]);
+				const engine = createEngine({
+					getDeviceSyncFilter: () => ({ includeHiddenFolders: ['.claude'], excludeFolders: [] }),
+				});
+
+				await expect(engine[reconcile]()).rejects.toThrow('EPERM');
+
+				expect(mockFileOps.deleteFile).not.toHaveBeenCalled();
+				expect(mockFileOps.uploadFile).not.toHaveBeenCalled();
+				expect(mockFileOps.downloadFile).not.toHaveBeenCalled();
+				expect(stateManager.getFileState(path)?.remoteHash).toBe(`${path}-old-hash`);
+				expect(mockClient.getDelta).not.toHaveBeenCalled();
 			});
 
-			await expect(engine[reconcile]()).rejects.toThrow('EPERM');
+			it('aborts before mutating when a differently cased cloud path aliases a local file', async () => {
+				const localPath = 'notes/a.md';
+				const remotePath = 'Notes/A.md';
+				track(localPath);
+				mockApp.vault.getFiles.mockReturnValue([makeTFile(localPath, 3, 1)]);
+				mockApp.vault.adapter.stat.mockResolvedValue({ type: 'file', size: 3, mtime: 1, ctime: 0 });
+				mockApp.vault.adapter.exists.mockImplementation(
+					async (path: string, sensitive?: boolean) =>
+						path === localPath || (path === remotePath && !sensitive)
+				);
+				mockClient.listAllItems.mockResolvedValue([makeRemoteFile(remotePath, { size: 3 })]);
 
-			expect(mockFileOps.deleteFile).not.toHaveBeenCalled();
-			expect(mockFileOps.uploadFile).not.toHaveBeenCalled();
-			expect(mockFileOps.downloadFile).not.toHaveBeenCalled();
-			expect(stateManager.getFileState(path)?.remoteHash).toBe(`${path}-old-hash`);
-			expect(mockClient.getDelta).not.toHaveBeenCalled();
-		});
+				await expect(createEngine()[reconcile]()).rejects.toThrow(remotePath);
 
-		it('aborts before mutating when a differently cased cloud path aliases a local file', async () => {
-			const localPath = 'notes/a.md';
-			const remotePath = 'Notes/A.md';
-			track(localPath);
-			mockApp.vault.getFiles.mockReturnValue([makeTFile(localPath, 3, 1)]);
-			mockApp.vault.adapter.stat.mockResolvedValue({ type: 'file', size: 3, mtime: 1, ctime: 0 });
-			mockApp.vault.adapter.exists.mockImplementation(async (path: string, sensitive?: boolean) =>
-				path === localPath || (path === remotePath && !sensitive)
-			);
-			mockClient.listAllItems.mockResolvedValue([makeRemoteFile(remotePath, { size: 3 })]);
-
-			await expect(createEngine()[reconcile]()).rejects.toThrow(remotePath);
-
-			expect(mockApp.fileManager.trashFile).not.toHaveBeenCalled();
-			expect(mockApp.vault.adapter.remove).not.toHaveBeenCalled();
-			expect(mockFileOps.deleteFile).not.toHaveBeenCalled();
-			expect(mockFileOps.uploadFile).not.toHaveBeenCalled();
-			expect(mockFileOps.downloadFile).not.toHaveBeenCalled();
-			expect(stateManager.getFileState(localPath)?.remoteHash).toBe(`${localPath}-old-hash`);
-			expect(stateManager.getFileState(remotePath)).toBeUndefined();
-		});
-
-		it('checks a cloud path omitted from the local listing before treating it as missing', async () => {
-			const path = '.claude/CLAUDE.md';
-			setHiddenDisk({});
-			mockApp.vault.adapter.exists.mockImplementation(async (candidate: string) => candidate === path);
-			mockApp.vault.adapter.stat.mockResolvedValue({ type: 'file', size: 3, mtime: 1, ctime: 0 });
-			mockClient.listAllItems.mockResolvedValue([makeRemoteFile(path, { size: 3 })]);
-			const engine = createEngine({
-				getDeviceSyncFilter: () => ({ includeHiddenFolders: ['.claude'], excludeFolders: [] }),
+				expect(mockApp.fileManager.trashFile).not.toHaveBeenCalled();
+				expect(mockApp.vault.adapter.remove).not.toHaveBeenCalled();
+				expect(mockFileOps.deleteFile).not.toHaveBeenCalled();
+				expect(mockFileOps.uploadFile).not.toHaveBeenCalled();
+				expect(mockFileOps.downloadFile).not.toHaveBeenCalled();
+				expect(stateManager.getFileState(localPath)?.remoteHash).toBe(`${localPath}-old-hash`);
+				expect(stateManager.getFileState(remotePath)).toBeUndefined();
 			});
 
-			await engine[reconcile]();
+			it('checks a cloud path omitted from the local listing before treating it as missing', async () => {
+				const path = '.claude/CLAUDE.md';
+				setHiddenDisk({});
+				mockApp.vault.adapter.exists.mockImplementation(
+					async (candidate: string) => candidate === path
+				);
+				mockApp.vault.adapter.stat.mockResolvedValue({ type: 'file', size: 3, mtime: 1, ctime: 0 });
+				mockClient.listAllItems.mockResolvedValue([makeRemoteFile(path, { size: 3 })]);
+				const engine = createEngine({
+					getDeviceSyncFilter: () => ({ includeHiddenFolders: ['.claude'], excludeFolders: [] }),
+				});
 
-			expect(mockFileOps.deleteFile).not.toHaveBeenCalled();
-			expect(mockFileOps.uploadFile).not.toHaveBeenCalled();
-			expect(mockFileOps.downloadFile).not.toHaveBeenCalled();
-			expect(stateManager.getFileState(path)?.oneDriveId).toBe(`${path}-id`);
-		});
-	});
+				await engine[reconcile]();
+
+				expect(mockFileOps.deleteFile).not.toHaveBeenCalled();
+				expect(mockFileOps.uploadFile).not.toHaveBeenCalled();
+				expect(mockFileOps.downloadFile).not.toHaveBeenCalled();
+				expect(stateManager.getFileState(path)?.oneDriveId).toBe(`${path}-id`);
+			});
+		}
+	);
 
 	it.each(['reconcileFromCloud', 'reconcileToCloud'] as const)(
 		'%s includes conflict copies of synced settings',
@@ -672,16 +708,22 @@ describe('SyncEngine additional (hidden) sync folders', () => {
 
 		await engine.performSync();
 
-		expect(writtenPaths()).toEqual([expect.stringMatching(/^\.claude\/CLAUDE \(conflict .*\)\.md$/)]);
+		expect(writtenPaths()).toEqual([
+			expect.stringMatching(/^\.claude\/CLAUDE \(conflict .*\)\.md$/),
+		]);
 		expect(uploadedPaths()).toEqual([path]);
-		expect(mockApp.vault.adapter.writeBinary.mock.invocationCallOrder[0])
-			.toBeLessThan(mockFileOps.uploadFile.mock.invocationCallOrder[0]);
+		expect(mockApp.vault.adapter.writeBinary.mock.invocationCallOrder[0]).toBeLessThan(
+			mockFileOps.uploadFile.mock.invocationCallOrder[0]
+		);
 		expect(stateManager.getFileState(path)?.oneDriveId).toBe(firstEdit.id);
 		mockEventManager.getDirtyFiles.mockReturnValue([]);
 
 		await engine.performSync();
 
-		expect(writtenPaths()).toEqual([expect.stringMatching(/^\.claude\/CLAUDE \(conflict .*\)\.md$/), path]);
+		expect(writtenPaths()).toEqual([
+			expect.stringMatching(/^\.claude\/CLAUDE \(conflict .*\)\.md$/),
+			path,
+		]);
 		expect(uploadedPaths()).toEqual([path]);
 		expect(mockFileOps.deleteFile).not.toHaveBeenCalled();
 	});
@@ -701,7 +743,9 @@ describe('SyncEngine additional (hidden) sync folders', () => {
 			async (run) => {
 				const local = makeTFile('Attachments/PDFs/local.pdf', 10, 5000);
 				mockApp.vault.getFiles.mockReturnValue([local]);
-				mockApp.vault.getAbstractFileByPath.mockImplementation((path) => path === local.path ? local : null);
+				mockApp.vault.getAbstractFileByPath.mockImplementation((path) =>
+					path === local.path ? local : null
+				);
 				track(local.path);
 				track('Attachments/PDFs/deleted-local.pdf');
 				const remote = makeRemoteFile('Attachments/PDFs/remote.pdf');
@@ -756,7 +800,9 @@ describe('SyncEngine additional (hidden) sync folders', () => {
 			'skips a remote parent-folder move with exclusion %s',
 			async (excluded) => {
 				const folder = makeTFolder('Attachments');
-				mockApp.vault.getAbstractFileByPath.mockImplementation((path) => path === folder.path ? folder : null);
+				mockApp.vault.getAbstractFileByPath.mockImplementation((path) =>
+					path === folder.path ? folder : null
+				);
 				stateManager.setFolderState('attachments-id', folder.path);
 				mockClient.getDelta.mockResolvedValue({
 					items: [makeRemoteFolder('Archive', { id: 'attachments-id' })],
@@ -771,10 +817,14 @@ describe('SyncEngine additional (hidden) sync folders', () => {
 
 		it('keeps a cloud-deleted parent folder that appears empty in the vault index', async () => {
 			const folder = makeTFolder('Attachments');
-			mockApp.vault.getAbstractFileByPath.mockImplementation((path) => path === folder.path ? folder : null);
+			mockApp.vault.getAbstractFileByPath.mockImplementation((path) =>
+				path === folder.path ? folder : null
+			);
 			stateManager.setFolderState('attachments-id', folder.path);
 			mockClient.getDelta.mockResolvedValue({
-				items: [makeRemoteFolder(folder.path, { id: 'attachments-id', deleted: { state: 'deleted' } })],
+				items: [
+					makeRemoteFolder(folder.path, { id: 'attachments-id', deleted: { state: 'deleted' } }),
+				],
 				deltaLink: 'next',
 			});
 
@@ -816,23 +866,52 @@ describe('SyncEngine additional (hidden) sync folders', () => {
 		});
 
 		it.each([
-			{ strategy: ConflictResolutionStrategy.LAST_WRITE_WINS, pullOnly: false, remoteTime: 1000, writes: [], uploads: true },
-			{ strategy: ConflictResolutionStrategy.LAST_WRITE_WINS, pullOnly: true, remoteTime: 1000, writes: [], uploads: false },
-			{ strategy: ConflictResolutionStrategy.LAST_WRITE_WINS, pullOnly: true, remoteTime: 9000, writes: ['PDFs/local.pdf'], uploads: false },
-			{ strategy: ConflictResolutionStrategy.CREATE_DUPLICATE, pullOnly: true, remoteTime: 1000,
-				writes: [expect.stringMatching(/^PDFs\/local \(conflict .*\)\.pdf$/)], uploads: false },
+			{
+				strategy: ConflictResolutionStrategy.LAST_WRITE_WINS,
+				pullOnly: false,
+				remoteTime: 1000,
+				writes: [],
+				uploads: true,
+			},
+			{
+				strategy: ConflictResolutionStrategy.LAST_WRITE_WINS,
+				pullOnly: true,
+				remoteTime: 1000,
+				writes: [],
+				uploads: false,
+			},
+			{
+				strategy: ConflictResolutionStrategy.LAST_WRITE_WINS,
+				pullOnly: true,
+				remoteTime: 9000,
+				writes: ['PDFs/local.pdf'],
+				uploads: false,
+			},
+			{
+				strategy: ConflictResolutionStrategy.CREATE_DUPLICATE,
+				pullOnly: true,
+				remoteTime: 1000,
+				writes: [expect.stringMatching(/^PDFs\/local \(conflict .*\)\.pdf$/)],
+				uploads: false,
+			},
 		])(
 			'handles a re-entry conflict with $strategy, pull-only $pullOnly, and remote mtime $remoteTime',
 			async ({ strategy, pullOnly, remoteTime, writes, uploads }) => {
 				const local = makeTFile('PDFs/local.pdf', 3, 5000);
 				mockApp.vault.getFiles.mockReturnValue([local]);
-				mockApp.vault.getAbstractFileByPath.mockImplementation((path) => path === local.path ? local : null);
+				mockApp.vault.getAbstractFileByPath.mockImplementation((path) =>
+					path === local.path ? local : null
+				);
 				mockApp.vault.adapter.stat.mockImplementation(async (path) =>
 					path === local.path ? { type: 'file', ...local.stat } : null
 				);
 				stateManager.setDeviceSyncScope({ excludeFolders: ['PDFs'] });
 				mockClient.getDelta.mockResolvedValue({
-					items: [makeRemoteFile(local.path, { lastModifiedDateTime: new Date(remoteTime).toISOString() })],
+					items: [
+						makeRemoteFile(local.path, {
+							lastModifiedDateTime: new Date(remoteTime).toISOString(),
+						}),
+					],
 					deltaLink: 'next',
 				});
 				conflictResolver.setStrategy(strategy);
@@ -854,7 +933,9 @@ describe('SyncEngine additional (hidden) sync folders', () => {
 			async (run) => {
 				const local = makeTFile('PDFs/conflict.pdf', 3, 5000);
 				mockApp.vault.getFiles.mockReturnValue([local]);
-				mockApp.vault.getAbstractFileByPath.mockImplementation((path) => path === local.path ? local : null);
+				mockApp.vault.getAbstractFileByPath.mockImplementation((path) =>
+					path === local.path ? local : null
+				);
 				mockApp.vault.readBinary.mockResolvedValue(new Uint8Array([1, 2, 3]).buffer);
 				track(local.path);
 				stateManager.setDeltaLink('cursor-0');
@@ -863,7 +944,10 @@ describe('SyncEngine additional (hidden) sync folders', () => {
 					items: cursor ? [] : [makeRemoteFile(local.path), makeRemoteFile('PDFs/missing.pdf')],
 					deltaLink: 'cursor-next',
 				}));
-				mockClient.listAllItems.mockResolvedValue([makeRemoteFile(local.path), makeRemoteFile('PDFs/missing.pdf')]);
+				mockClient.listAllItems.mockResolvedValue([
+					makeRemoteFile(local.path),
+					makeRemoteFile('PDFs/missing.pdf'),
+				]);
 				const engine = createEngine(exclusionOptions(device));
 
 				await engine[run]();
@@ -872,7 +956,9 @@ describe('SyncEngine additional (hidden) sync folders', () => {
 				await engine.performSync();
 
 				expect(writtenPaths()).toContain('PDFs/missing.pdf');
-				expect(writtenPaths()).toEqual(expect.arrayContaining([expect.stringMatching(/conflict \(conflict .*\)\.pdf$/)]));
+				expect(writtenPaths()).toEqual(
+					expect.arrayContaining([expect.stringMatching(/conflict \(conflict .*\)\.pdf$/)])
+				);
 				expect(writtenPaths()).not.toContain(local.path);
 				expect(mockFileOps.deleteFile).not.toHaveBeenCalled();
 				expect(uploadedPaths()).toContain(local.path);
@@ -882,7 +968,9 @@ describe('SyncEngine additional (hidden) sync folders', () => {
 		it('does not overwrite the remote file when its conflict copy fails', async () => {
 			const local = makeTFile('PDFs/conflict.pdf', 3, 5000);
 			mockApp.vault.getFiles.mockReturnValue([local]);
-			mockApp.vault.getAbstractFileByPath.mockImplementation((path) => path === local.path ? local : null);
+			mockApp.vault.getAbstractFileByPath.mockImplementation((path) =>
+				path === local.path ? local : null
+			);
 			mockClient.getDelta.mockImplementation(async (cursor?: string) => ({
 				items: cursor ? [] : [makeRemoteFile(local.path)],
 				deltaLink: 'next',
@@ -934,16 +1022,23 @@ describe('SyncEngine additional (hidden) sync folders', () => {
 			syncBookmarks: true,
 			syncPluginData: false,
 		});
-		const engineWithLiveToggles = (live: ConfigSyncToggles) => createEngine({
-			getConfigSyncToggles: () => live,
-			shouldSyncPath: (path, scope) => {
-				const config = scope?.config ?? live;
-				return shouldSyncVaultPath(
-					path, config.syncPluginManifests, config.syncAppSettings, '.obsidian',
-					config.syncCssSnippets, config.syncBookmarks, config.syncPluginData, scope
-				);
-			},
-		});
+		const engineWithLiveToggles = (live: ConfigSyncToggles) =>
+			createEngine({
+				getConfigSyncToggles: () => live,
+				shouldSyncPath: (path, scope) => {
+					const config = scope?.config ?? live;
+					return shouldSyncVaultPath(
+						path,
+						config.syncPluginManifests,
+						config.syncAppSettings,
+						'.obsidian',
+						config.syncCssSnippets,
+						config.syncBookmarks,
+						config.syncPluginData,
+						scope
+					);
+				},
+			});
 
 		it('keeps bookmarks in scope when disabled after reconcile lists the cloud', async () => {
 			const live = toggles();
@@ -1008,88 +1103,96 @@ describe('SyncEngine additional (hidden) sync folders', () => {
 		it.each([
 			{ matches: true, cloudBytes: [1, 2, 3] },
 			{ matches: false, cloudBytes: [3, 2, 1] },
-		])('compares content after an off/on cycle without SHA-1 (matches: $matches)', async ({ matches, cloudBytes }) => {
-			const live = toggles();
-			stateManager.setDeviceSyncScope({ config: { ...live } });
-			track(path, { localMtime: 5000, size: 3 });
-			setHiddenDisk({ [path]: { mtime: 5000, size: 3 } });
-			const engine = engineWithLiveToggles(live);
-			live.syncBookmarks = false;
-			await engine.performSync();
-			expect(stateManager.getFileState(path)).toBeUndefined();
+		])(
+			'compares content after an off/on cycle without SHA-1 (matches: $matches)',
+			async ({ matches, cloudBytes }) => {
+				const live = toggles();
+				stateManager.setDeviceSyncScope({ config: { ...live } });
+				track(path, { localMtime: 5000, size: 3 });
+				setHiddenDisk({ [path]: { mtime: 5000, size: 3 } });
+				const engine = engineWithLiveToggles(live);
+				live.syncBookmarks = false;
+				await engine.performSync();
+				expect(stateManager.getFileState(path)).toBeUndefined();
 
-			const item = makeRemoteFile(path, { size: 3 });
-			mockClient.getDelta.mockImplementation(async (_cursor, _root, subPath) => ({
-				items: subPath ? [item] : [],
-				deltaLink: 'next',
-			}));
-			mockFileOps.downloadFile.mockResolvedValue(new Uint8Array(cloudBytes).buffer);
-			live.syncBookmarks = true;
-			await engine.performSync();
+				const item = makeRemoteFile(path, { size: 3 });
+				mockClient.getDelta.mockImplementation(async (_cursor, _root, subPath) => ({
+					items: subPath ? [item] : [],
+					deltaLink: 'next',
+				}));
+				mockFileOps.downloadFile.mockResolvedValue(new Uint8Array(cloudBytes).buffer);
+				live.syncBookmarks = true;
+				await engine.performSync();
 
-			expect(mockFileOps.downloadFile).toHaveBeenCalledWith(item.id);
-			expect(mockFileOps.deleteFile).not.toHaveBeenCalled();
-			if (matches) {
-				expect(writtenPaths()).toEqual([]);
-				expect(mockFileOps.uploadFile).not.toHaveBeenCalled();
-				expect(stateManager.getFileState(path)).toMatchObject({
-					oneDriveId: item.id,
-					localMtime: 5000,
-					localContentHash: expect.any(String),
-				});
-			} else {
-				expect(writtenPaths()).toEqual([expect.stringMatching(/bookmarks \(conflict .*\)\.json$/)]);
+				expect(mockFileOps.downloadFile).toHaveBeenCalledWith(item.id);
+				expect(mockFileOps.deleteFile).not.toHaveBeenCalled();
+				if (matches) {
+					expect(writtenPaths()).toEqual([]);
+					expect(mockFileOps.uploadFile).not.toHaveBeenCalled();
+					expect(stateManager.getFileState(path)).toMatchObject({
+						oneDriveId: item.id,
+						localMtime: 5000,
+						localContentHash: expect.any(String),
+					});
+				} else {
+					expect(writtenPaths()).toEqual([
+						expect.stringMatching(/bookmarks \(conflict .*\)\.json$/),
+					]);
+				}
 			}
-		});
+		);
 
-		it.each(['EPERM', '403'])('retries a config comparison after %s while syncing other files', async (error) => {
-			const live = toggles();
-			stateManager.setDeviceSyncScope({ config: { ...live } });
-			track(path, { localMtime: 5000, size: 3 });
-			setHiddenDisk({ [path]: { mtime: 5000, size: 3 } });
-			const engine = engineWithLiveToggles(live);
-			live.syncBookmarks = false;
-			await engine.performSync();
+		it.each(['EPERM', '403'])(
+			'retries a config comparison after %s while syncing other files',
+			async (error) => {
+				const live = toggles();
+				stateManager.setDeviceSyncScope({ config: { ...live } });
+				track(path, { localMtime: 5000, size: 3 });
+				setHiddenDisk({ [path]: { mtime: 5000, size: 3 } });
+				const engine = engineWithLiveToggles(live);
+				live.syncBookmarks = false;
+				await engine.performSync();
 
-			const note = makeRemoteFile('note.md');
-			const config = makeRemoteFile(path, { size: 3 });
-			let comparisonBlocked = true;
-			const configCursors: (string | undefined)[] = [];
-			mockClient.getDelta.mockImplementation(async (cursor, _root, subPath) => {
-				if (subPath) configCursors.push(cursor);
-				return {
-					items: subPath ? (cursor ? [] : [config]) : (cursor === 'vault-next' ? [] : [note]),
-					deltaLink: subPath ? 'config-next' : 'vault-next',
-				};
-			});
-			mockApp.vault.adapter.readBinary.mockImplementation(async (file: string) => {
-				if (file === path && comparisonBlocked && error === 'EPERM') throw new Error(error);
-				return new Uint8Array([1, 2, 3]).buffer;
-			});
-			mockFileOps.downloadFile.mockImplementation(async (id: string) => {
-				if (id === config.id && comparisonBlocked && error === '403') throw new Error(error);
-				return new Uint8Array([1, 2, 3]).buffer;
-			});
-			live.syncBookmarks = true;
-			await expect(engine.performSync()).resolves.toBeUndefined();
-			expect(writtenPaths()).toEqual(['note.md']);
-			expect(stateManager.getFileState(path)).toBeUndefined();
-			expect(mockFileOps.uploadFile).not.toHaveBeenCalled();
-			expect(mockFileOps.deleteFile).not.toHaveBeenCalled();
+				const note = makeRemoteFile('note.md');
+				const config = makeRemoteFile(path, { size: 3 });
+				let comparisonBlocked = true;
+				const configCursors: (string | undefined)[] = [];
+				mockClient.getDelta.mockImplementation(async (cursor, _root, subPath) => {
+					if (subPath) configCursors.push(cursor);
+					return {
+						items: subPath ? (cursor ? [] : [config]) : cursor === 'vault-next' ? [] : [note],
+						deltaLink: subPath ? 'config-next' : 'vault-next',
+					};
+				});
+				mockApp.vault.adapter.readBinary.mockImplementation(async (file: string) => {
+					if (file === path && comparisonBlocked && error === 'EPERM') throw new Error(error);
+					return new Uint8Array([1, 2, 3]).buffer;
+				});
+				mockFileOps.downloadFile.mockImplementation(async (id: string) => {
+					if (id === config.id && comparisonBlocked && error === '403') throw new Error(error);
+					return new Uint8Array([1, 2, 3]).buffer;
+				});
+				live.syncBookmarks = true;
+				await expect(engine.performSync()).resolves.toBeUndefined();
+				expect(writtenPaths()).toEqual(['note.md']);
+				expect(stateManager.getFileState(path)).toBeUndefined();
+				expect(mockFileOps.uploadFile).not.toHaveBeenCalled();
+				expect(mockFileOps.deleteFile).not.toHaveBeenCalled();
 
-			// A second blocked run has no other operations. The comparison stays
-			// pending while the config stream continues incrementally.
-			await expect(engine.performSync()).resolves.toBeUndefined();
-			expect(stateManager.getFileState(path)).toBeUndefined();
-			comparisonBlocked = false;
-			await engine.performSync();
+				// A second blocked run has no other operations. The comparison stays
+				// pending while the config stream continues incrementally.
+				await expect(engine.performSync()).resolves.toBeUndefined();
+				expect(stateManager.getFileState(path)).toBeUndefined();
+				comparisonBlocked = false;
+				await engine.performSync();
 
-			expect(configCursors).toEqual([undefined, 'config-next', 'config-next']);
-			expect(writtenPaths()).toEqual(['note.md']);
-			expect(mockFileOps.uploadFile).not.toHaveBeenCalled();
-			expect(mockFileOps.deleteFile).not.toHaveBeenCalled();
-			expect(stateManager.getFileState(path)?.oneDriveId).toBe(config.id);
-		});
+				expect(configCursors).toEqual([undefined, 'config-next', 'config-next']);
+				expect(writtenPaths()).toEqual(['note.md']);
+				expect(mockFileOps.uploadFile).not.toHaveBeenCalled();
+				expect(mockFileOps.deleteFile).not.toHaveBeenCalled();
+				expect(stateManager.getFileState(path)?.oneDriveId).toBe(config.id);
+			}
+		);
 
 		it('re-enumerates config when enabling bookmarks and snippets, checking local copies for conflicts', async () => {
 			const live = { ...toggles(), syncAppSettings: true, syncBookmarks: false };
@@ -1100,7 +1203,9 @@ describe('SyncEngine additional (hidden) sync folders', () => {
 
 			live.syncBookmarks = true;
 			live.syncCssSnippets = true;
-			mockEventManager.getDirtyFiles.mockReturnValue([{ path: remoteOnly, type: LocalChangeType.DELETE }]);
+			mockEventManager.getDirtyFiles.mockReturnValue([
+				{ path: remoteOnly, type: LocalChangeType.DELETE },
+			]);
 			mockClient.getDelta.mockImplementation(async (cursor, _root, subPath) => ({
 				items: subPath && !cursor ? [makeRemoteFile(path), makeRemoteFile(remoteOnly)] : [],
 				deltaLink: 'next',
@@ -1111,7 +1216,9 @@ describe('SyncEngine additional (hidden) sync folders', () => {
 			expect(mockFileOps.downloadFile).toHaveBeenCalledWith(`${path}-id`);
 			expect(mockFileOps.downloadFile).toHaveBeenCalledWith(`${remoteOnly}-id`);
 			expect(writtenPaths()).toContain(remoteOnly);
-			expect(writtenPaths()).toEqual(expect.arrayContaining([expect.stringMatching(/bookmarks \(conflict .*\)\.json$/)]));
+			expect(writtenPaths()).toEqual(
+				expect.arrayContaining([expect.stringMatching(/bookmarks \(conflict .*\)\.json$/)])
+			);
 			expect(mockFileOps.deleteFile).not.toHaveBeenCalled();
 		});
 	});
@@ -1125,8 +1232,10 @@ describe('SyncEngine additional (hidden) sync folders', () => {
 		 */
 		const liveOptions = (live: { folders: string[] }): Partial<SyncEngineOptions> => ({
 			getDeviceSyncFilter: () => ({ includeHiddenFolders: live.folders }),
-			shouldSyncPath: (path: string, filter: DeviceSyncFilter = { includeHiddenFolders: live.folders }) =>
-				shouldSyncVaultPath(path, false, false, '.obsidian', false, false, false, filter),
+			shouldSyncPath: (
+				path: string,
+				filter: DeviceSyncFilter = { includeHiddenFolders: live.folders }
+			) => shouldSyncVaultPath(path, false, false, '.obsidian', false, false, false, filter),
 		});
 		const deviceAEdit = () => ({
 			items: [
@@ -1136,9 +1245,10 @@ describe('SyncEngine additional (hidden) sync folders', () => {
 			],
 			deltaLink: 'next',
 		});
-		const hasConflictCopy = () => writtenPaths().some((p) => /^\.claude\/CLAUDE \(conflict .*\)\.md$/.test(p));
+		const hasConflictCopy = () =>
+			writtenPaths().some((p) => /^\.claude\/CLAUDE \(conflict .*\)\.md$/.test(p));
 
-		it('un-listing while local changes are gathered does not blind-PUT over the other device\'s edit', async () => {
+		it("un-listing while local changes are gathered does not blind-PUT over the other device's edit", async () => {
 			const live = { folders: ['.claude'] };
 			track('.claude/CLAUDE.md');
 			setHiddenDisk({ '.claude/CLAUDE.md': { mtime: 5_000, size: 3 } });
@@ -1156,7 +1266,7 @@ describe('SyncEngine additional (hidden) sync folders', () => {
 			expect(hasConflictCopy()).toBe(true);
 		});
 
-		it('un-listing before the delta is filtered does not blind-PUT over the other device\'s edit', async () => {
+		it("un-listing before the delta is filtered does not blind-PUT over the other device's edit", async () => {
 			const live = { folders: ['.claude'] };
 			track('.claude/CLAUDE.md');
 			setHiddenDisk({ '.claude/CLAUDE.md': { mtime: 5_000, size: 3 } });
@@ -1237,7 +1347,9 @@ describe('SyncEngine additional (hidden) sync folders', () => {
 				const live = { folders: ['.claude'] };
 				track('.claude/CLAUDE.md');
 				setHiddenDisk({ '.claude/CLAUDE.md': { mtime: 5_000, size: 100 } });
-				mockClient.listAllItems.mockResolvedValue([makeRemoteFile('.claude/CLAUDE.md', { size: 50 })]);
+				mockClient.listAllItems.mockResolvedValue([
+					makeRemoteFile('.claude/CLAUDE.md', { size: 50 }),
+				]);
 				unlistDuringLocalScan(live);
 
 				await createEngine(liveOptions(live)).reconcileToCloud();
@@ -1250,7 +1362,9 @@ describe('SyncEngine additional (hidden) sync folders', () => {
 			it('reconcile from cloud: un-listing mid-run does not re-download a file that is already in sync', async () => {
 				const live = { folders: ['.claude'] };
 				setHiddenDisk({ '.claude/CLAUDE.md': { mtime: 5_000, size: 3 } });
-				mockClient.listAllItems.mockResolvedValue([makeRemoteFile('.claude/CLAUDE.md', { size: 3 })]);
+				mockClient.listAllItems.mockResolvedValue([
+					makeRemoteFile('.claude/CLAUDE.md', { size: 3 }),
+				]);
 				unlistDuringLocalScan(live);
 
 				await createEngine(liveOptions(live)).reconcileFromCloud();
