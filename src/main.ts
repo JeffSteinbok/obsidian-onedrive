@@ -24,10 +24,7 @@ import {
 	validateExcludedSyncFolders,
 	type AdditionalSyncFolderValidation,
 } from './utils/pathUtils';
-import {
-	applyVaultLogHook as applyPluginVaultLogHook,
-	type VaultLogAdapter,
-} from './utils/logManager';
+import { VaultLogWriter } from './utils/logManager';
 import {
 	ensureSelfInCommunityPluginsList as guardCommunityPluginsList,
 	type CommunityPluginsAdapter,
@@ -78,17 +75,6 @@ function isCommunityPluginsAdapter(adapter: unknown): adapter is CommunityPlugin
 	return ['exists', 'read', 'write'].every((key) => typeof candidate[key] === 'function');
 }
 
-function isVaultLogAdapter(adapter: unknown): adapter is VaultLogAdapter {
-	if (!adapter || typeof adapter !== 'object') {
-		return false;
-	}
-
-	const candidate = adapter as Record<string, unknown>;
-	return ['exists', 'mkdir', 'write', 'append'].every(
-		(key) => typeof candidate[key] === 'function'
-	);
-}
-
 /**
  * Main plugin class
  */
@@ -97,6 +83,7 @@ export default class OneDriveSyncPlugin extends Plugin {
 
 	// Core components
 	private tokenStorage: TokenStorage;
+	private vaultLogWriter?: VaultLogWriter;
 	// Undefined when the configured identity can't be resolved (e.g. tenant
 	// account type with no usable tenant ID). We fail closed rather than fall
 	// back to a different authority.
@@ -154,6 +141,7 @@ export default class OneDriveSyncPlugin extends Plugin {
 		this.conflictResolver = new ConflictResolver(this.settings.conflictResolution);
 
 		// Configure logger early so migration logs are captured
+		this.vaultLogWriter = new VaultLogWriter(this.app.vault.adapter, () => this.buildVaultLogStamp());
 		this.applyLogLevel();
 		this.applyVaultLogHook();
 
@@ -335,6 +323,7 @@ export default class OneDriveSyncPlugin extends Plugin {
 		this.stopSyncScheduling();
 		logger.info('OneDrive Sync plugin unloaded');
 		logger.setVaultLogHook(null);
+		void this.vaultLogWriter?.flush();
 	}
 
 	private stopSyncScheduling(): void {
@@ -1699,27 +1688,15 @@ export default class OneDriveSyncPlugin extends Plugin {
 		logger.setLogLevel(level);
 	}
 
-	/**
-	 * Install (or remove) a Logger hook that appends each log line to a
-	 * vault-root daily log file. Files match `_OneDriveSyncLogs-YYYY-MM-DD.md`
-	 * and are explicitly excluded from sync via shouldSyncVaultPath so each
-	 * device keeps its own.
-	 */
 	private applyVaultLogHook(): void {
-		const { adapter } = this.app.vault;
-		if (!isVaultLogAdapter(adapter)) {
+		const writer = this.vaultLogWriter;
+		if (!writer || this.settings.logLevel === 'off') {
 			logger.setVaultLogHook(null);
+			void writer?.flush();
 			return;
 		}
 
-		applyPluginVaultLogHook({
-			enabled: this.settings.logLevel !== 'off',
-			adapter,
-			stamp: this.buildVaultLogStamp(),
-			setVaultLogHook: (hook) => {
-				logger.setVaultLogHook(hook);
-			},
-		});
+		logger.setVaultLogHook((line) => writer.add(line));
 	}
 
 	private buildVaultLogStamp(): string {
