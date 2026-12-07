@@ -465,7 +465,8 @@ export class OneDriveError extends Error {
 	constructor(
 		message: string,
 		public code?: string,
-		public statusCode?: number
+		public statusCode?: number,
+		public retryAfter?: number
 	) {
 		super(message);
 		this.name = 'OneDriveError';
@@ -482,9 +483,9 @@ export class AuthenticationError extends OneDriveError {
 export class RateLimitError extends OneDriveError {
 	constructor(
 		message: string,
-		public retryAfter?: number
+		retryAfter?: number
 	) {
-		super(message, 'rate_limit', 429);
+		super(message, 'rate_limit', 429, retryAfter);
 		this.name = 'RateLimitError';
 	}
 }

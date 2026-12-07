@@ -191,16 +191,17 @@ describe('Chunk Upload', () => {
 				// Mock session creation to throw
 				mockClient.getClient.mockReturnValue({
 					api: vi.fn().mockReturnValue({
-						post: vi.fn().mockRejectedValue(new Error('Network error')),
+						post: vi.fn().mockRejectedValue({ statusCode: '423', code: 'resourceLocked' }),
 					}),
 				});
 
 				await expect(uploader.uploadFile('large.bin', largeContent)).rejects.toThrow(
 					OneDriveError
 				);
-				await expect(uploader.uploadFile('large.bin', largeContent)).rejects.toThrow(
-					'Failed to create upload session'
-				);
+				await expect(uploader.uploadFile('large.bin', largeContent)).rejects.toMatchObject({
+					statusCode: 423,
+					code: 'resourceLocked',
+				});
 			});
 
 			it('should throw OneDriveError when chunk upload returns error status', async () => {
@@ -215,18 +216,18 @@ describe('Chunk Upload', () => {
 					}),
 				});
 
-				// Mock chunk upload to return 500 error
+				// Mock a locked chunk; the session status lookup also fails.
 				vi.mocked(requestUrl).mockResolvedValue({
-					status: 500,
-					json: { error: 'Server error' },
+					status: 423,
+					json: { error: 'Locked' },
 				} as never);
 
 				await expect(uploader.uploadFile('large.bin', largeContent)).rejects.toThrow(
 					OneDriveError
 				);
-				await expect(uploader.uploadFile('large.bin', largeContent)).rejects.toThrow(
-					'Failed to upload chunk'
-				);
+				await expect(uploader.uploadFile('large.bin', largeContent)).rejects.toMatchObject({
+					statusCode: 423,
+				});
 			});
 
 			it('should throw OneDriveError when chunk upload throws exception', async () => {
@@ -449,6 +450,9 @@ describe('Chunk Upload', () => {
 				await expect(uploader.uploadFile('test.txt', smallContent)).rejects.toBeInstanceOf(
 					RateLimitError
 				);
+				await expect(uploader.uploadFile('test.txt', smallContent)).rejects.toMatchObject({
+					retryAfter: 30,
+				});
 			});
 		});
 	});

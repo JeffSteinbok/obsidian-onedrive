@@ -34,6 +34,8 @@ vi.mock('../../../src/utils/logger', () => ({
 import { OneDriveAccessMode, OneDriveError } from '../../../src/types';
 import { OneDriveClient } from '../../../src/api/oneDriveClient';
 import { encodePathForGraph } from '../../../src/utils/pathUtils';
+import { retryWithBackoff } from '../../../src/utils/retry';
+import { isDeferrableError } from '../../../src/utils/errors';
 import { SYNC_CONFIG } from '../../../src/constants';
 
 describe('OneDriveClient', () => {
@@ -351,9 +353,11 @@ describe('OneDriveClient', () => {
 		});
 
 		it('throws OneDriveError when deletion fails', async () => {
-			mockApiDelete.mockRejectedValue(new Error('forbidden'));
+			mockApiDelete.mockRejectedValue(Object.assign(new Error('forbidden'), { statusCode: 423, code: 'resourceLocked' }));
 
-			await expect(client.deleteItem('item-123')).rejects.toBeInstanceOf(OneDriveError);
+			await expect(client.deleteItem('item-123')).rejects.toSatisfy(
+				(error: Error) => error instanceof OneDriveError && isDeferrableError(error)
+			);
 			await expect(client.deleteItem('item-123')).rejects.toThrow('Failed to delete item: forbidden');
 		});
 	});
@@ -398,6 +402,39 @@ describe('OneDriveClient', () => {
 
 			await expect(client.downloadFile('item-123')).rejects.toBeInstanceOf(OneDriveError);
 			await expect(client.downloadFile('item-123')).rejects.toThrow('Failed to download file: HTTP 500: Server Error');
+		});
+
+		it.each([false, true])('retries transport and HTTP failures (ranged: %s)', async (ranged) => {
+			const size = ranged ? SYNC_CONFIG.DOWNLOAD_CHUNK_THRESHOLD + 1 : 10;
+			const buffer = new ArrayBuffer(size);
+			mockApiGet.mockResolvedValue({
+				size,
+				'@microsoft.graph.downloadUrl': 'https://download.example/file',
+			});
+			mockRequestUrl
+				.mockRejectedValueOnce(new Error('Connection reset'))
+				.mockResolvedValueOnce({ status: 503, text: 'Unavailable' })
+				.mockResolvedValueOnce({ status: 200, arrayBuffer: buffer });
+			const { retryWithBackoff: retry } =
+				await vi.importActual<typeof import('../../../src/utils/retry')>('../../../src/utils/retry');
+
+			await vi.mocked(retryWithBackoff).withImplementation(
+				(fn) => retry(fn, { initialDelay: 1 }),
+				async () => {
+					await expect(client.downloadFile('item-123')).resolves.toBe(buffer);
+				}
+			);
+			expect(mockRequestUrl).toHaveBeenCalledTimes(3);
+		});
+
+		it.each([false, true])('surfaces a rejected HTTP 423 (ranged: %s)', async (ranged) => {
+			mockApiGet.mockResolvedValue({
+				size: ranged ? SYNC_CONFIG.DOWNLOAD_CHUNK_THRESHOLD + 1 : 10,
+				'@microsoft.graph.downloadUrl': 'https://download.example/file',
+			});
+			mockRequestUrl.mockRejectedValue({ status: 423, message: 'Locked' });
+
+			await expect(client.downloadFile('item-123')).rejects.toSatisfy(isDeferrableError);
 		});
 
 		it('downloads large files in ranged chunks instead of one request', async () => {
@@ -480,10 +517,16 @@ describe('OneDriveClient', () => {
 			await expect(client.itemExists('file.md')).resolves.toBe(true);
 		});
 
-		it('returns false when getItemByPath throws', async () => {
-			vi.spyOn(client, 'getItemByPath').mockRejectedValue(new OneDriveError('missing'));
+		it('returns false for a 404', async () => {
+			mockApiGet.mockRejectedValue({ statusCode: '404' });
 
 			await expect(client.itemExists('file.md')).resolves.toBe(false);
+		});
+
+		it.each([401, 429, 503, undefined])('propagates lookup failure with status %s', async (statusCode) => {
+			mockApiGet.mockRejectedValue({ statusCode, message: 'Lookup failed' });
+
+			await expect(client.itemExists('file.md')).rejects.toMatchObject({ statusCode });
 		});
 	});
 
@@ -821,10 +864,9 @@ describe('OneDriveClient', () => {
 
 		it('throws OneDriveError when the move fails', async () => {
 			mockApiGet.mockResolvedValue({ id: 'parent-id' });
-			mockApiPatch.mockRejectedValue(new Error('conflict'));
+			mockApiPatch.mockRejectedValue(Object.assign(new Error('locked'), { statusCode: 423 }));
 
-			await expect(client.moveItem('item-1', 'dest/file.md')).rejects.toBeInstanceOf(OneDriveError);
-			await expect(client.moveItem('item-1', 'other/file.md')).rejects.toThrow('Failed to move item: conflict');
+			await expect(client.moveItem('item-1', 'dest/file.md')).rejects.toSatisfy(isDeferrableError);
 		});
 	});
 
