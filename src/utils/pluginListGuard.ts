@@ -29,14 +29,16 @@ export async function ensureSelfInCommunityPluginsList(
 	const communityPluginsListPath = getCommunityPluginsListPath(configDir);
 
 	try {
-		let list: string[] = [];
-		if (await adapter.exists(communityPluginsListPath)) {
-			const raw = await adapter.read(communityPluginsListPath);
-			const parsed = JSON.parse(raw) as unknown;
-			if (!Array.isArray(parsed)) {
-				throw new TypeError('Expected community-plugins.json to contain an array');
-			}
-			list = parsed.filter((item): item is string => typeof item === 'string');
+		const list: unknown = (await adapter.exists(communityPluginsListPath))
+			? JSON.parse(await adapter.read(communityPluginsListPath))
+			: [];
+
+		// Self-heal may append our ID only if every existing entry can be preserved.
+		if (
+			!Array.isArray(list) ||
+			!list.every((item: unknown): item is string => typeof item === 'string')
+		) {
+			throw new TypeError('Expected community-plugins.json to contain an array of strings');
 		}
 
 		if (list.includes(pluginId)) {
