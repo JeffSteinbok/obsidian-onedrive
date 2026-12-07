@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { NoticeMock } = vi.hoisted(() => ({
+const { NoticeMock, requestUrlMock } = vi.hoisted(() => ({
 	NoticeMock: vi.fn(function (this: { message: string; timeout?: number }, message: string, timeout?: number) {
 		this.message = message;
 		this.timeout = timeout;
 	}),
+	requestUrlMock: vi.fn(),
 }));
 
 vi.mock('obsidian', async () => {
@@ -12,6 +13,7 @@ vi.mock('obsidian', async () => {
 	return {
 		...actual,
 		Notice: NoticeMock,
+		requestUrl: requestUrlMock,
 	};
 });
 
@@ -22,6 +24,7 @@ import {
 	isDeferrableError,
 	isRetryableError,
 	parseHttpError,
+	requestOneDriveUrl,
 	wrapOneDriveError,
 } from '../../../src/utils/errors';
 import { AuthenticationError, OneDriveError, RateLimitError } from '../../../src/types';
@@ -279,6 +282,37 @@ describe('errors utils', () => {
 		});
 		expect(getRetryDelay(wrapped)).toBe(15000);
 	});
+
+	it.each([
+		{
+			rejection: { message: 'Connection reset', code: 'ECONNRESET', status: -1 },
+			retryable: true,
+			deferrable: false,
+		},
+		{
+			rejection: { message: 'Locked', code: 'resourceLocked', status: 423 },
+			retryable: true,
+			deferrable: true,
+		},
+		{
+			rejection: { message: 'Forbidden', code: 'accessDenied', status: 403 },
+			retryable: false,
+			deferrable: false,
+		},
+	])(
+		'preserves request failure classification through contextual wrapping ($rejection.message)',
+		async ({ rejection, retryable, deferrable }) => {
+			requestUrlMock.mockRejectedValueOnce(rejection);
+			const request = requestOneDriveUrl({ url: 'https://download.example/file', throw: false });
+			await expect(request).rejects.toSatisfy((error: Error) => {
+				const wrapped = wrapOneDriveError('Download failed', wrapOneDriveError('Request failed', error));
+				expect(wrapped.code).toBe(rejection.code);
+				expect(isRetryableError(wrapped)).toBe(retryable);
+				expect(isDeferrableError(wrapped)).toBe(deferrable);
+				return true;
+			});
+		}
+	);
 
 	it.each(['net::ERR_INTERNET_DISCONNECTED', 'net::ERR_TIMED_OUT'])(
 		'retries transport errors reported by Electron (%s)',
