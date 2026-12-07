@@ -83,11 +83,16 @@ export const OAUTH_SCOPES_WORK_SCHOOL = [
 	'offline_access', // Enable refresh tokens
 ];
 
-export function resolveOAuthScopes(accountType: AccountType, accessMode: OneDriveAccessMode): string[] {
+export function resolveOAuthScopes(
+	accountType: AccountType,
+	accessMode: OneDriveAccessMode
+): string[] {
 	if (accountType !== 'personal') {
 		return OAUTH_SCOPES_WORK_SCHOOL;
 	}
-	return accessMode === OneDriveAccessMode.FULL_ACCESS ? OAUTH_SCOPES_FULL_ACCESS : OAUTH_SCOPES_APP_FOLDER;
+	return accessMode === OneDriveAccessMode.FULL_ACCESS
+		? OAUTH_SCOPES_FULL_ACCESS
+		: OAUTH_SCOPES_APP_FOLDER;
 }
 
 // Default OneDrive client ID (registered Azure AD app)

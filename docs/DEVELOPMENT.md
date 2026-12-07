@@ -24,6 +24,7 @@ npm run test:watch   # Tests in watch mode
 npm run test:coverage # Coverage report
 npm run lint         # Linter
 npm run format       # Format code
+npm run format:check # Check formatting
 ```
 
 ## Project Structure
@@ -51,12 +52,12 @@ obsidian-onedrive/
 
 ### Stable Releases
 
-Use the release workflow to create a new stable release:
+Dispatch the release workflow from `main`. A dispatch from any other ref fails before checkout.
 
 ```bash
-gh workflow run release.yml -f bump_type=patch   # Bug fixes (1.2.3 → 1.2.4)
-gh workflow run release.yml -f bump_type=minor   # New features (1.2.3 → 1.3.0)
-gh workflow run release.yml -f bump_type=major   # Breaking changes (1.2.3 → 2.0.0)
+gh workflow run release.yml --ref main -f bump_type=patch   # Bug fixes (1.2.3 → 1.2.4)
+gh workflow run release.yml --ref main -f bump_type=minor   # New features (1.2.3 → 1.3.0)
+gh workflow run release.yml --ref main -f bump_type=major   # Breaking changes (1.2.3 → 2.0.0)
 ```
 
 The workflow:
@@ -65,6 +66,8 @@ The workflow:
 2. Builds and attests the artifacts, then uploads `main.js`, `manifest.json`, and `styles.css` to a draft release.
 3. Pushes the version commit and its matching tag to GitHub together in one atomic push.
 4. Publishes the existing draft in a single GitHub CLI call.
+
+The version bump also sets `manifest-beta.json` to the new stable version if the existing beta's base version is at or below it. For example, a stable `2.3.0` advances `2.3.0-beta.1` to `2.3.0`. A `2.2.1` hotfix preserves `2.3.0-beta.1` so BRAT testers stay on the newer beta line.
 
 Obsidian can see the new manifest version during the short interval between the push and publication. If publication fails, that interval lasts until the draft is published.
 
@@ -83,7 +86,7 @@ If the checks succeed and the release is still a draft with all three assets, pu
 gh release edit "$VERSION" --draft=false --verify-tag
 ```
 
-If it is already public with all three assets, recovery is complete. If the tag has yet to be pushed, leave the draft unpublished and dispatch a fresh run from the current branch.
+If it is already public with all three assets, recovery is complete. If the tag has yet to be pushed, leave the draft unpublished and dispatch a fresh run with `--ref main`. A `main`-moved error means the original checkout is stale and a fresh dispatch will pick up the latest `main`.
 
 ### Beta Pre-Releases (BRAT)
 
@@ -95,21 +98,11 @@ gh workflow run prerelease.yml -f bump_type=minor-beta   # 1.2.3 → 1.3.0-beta.
 gh workflow run prerelease.yml -f bump_type=major-beta   # 1.2.3 → 2.0.0-beta.0
 ```
 
-**Key feature:** You can trigger a prerelease from any branch:
-- From `main`: Builds and releases current main code
-- From a feature branch: Builds from that branch's code, but commits `manifest-beta.json` to `main`
+For a dispatch from `main`, the workflow starts from the dispatch SHA, commits the beta manifest bump, and builds and tags that commit. For a feature branch dispatch, the workflow starts with the current `main`, commits the beta manifest bump, and merges the branch's dispatch SHA in a detached checkout. The beta tag points to that merge commit when a merge is needed. The workflow publishes only the manifest bump on `main` and records the tagged build commit in the prerelease notes and build provenance.
 
-This allows testing unmerged PR code via BRAT without polluting PR branches with version bumps.
+The workflow builds and attests the assets before atomically pushing the manifest bump and tag. It then creates the GitHub prerelease.
 
-The workflow:
-1. Checks out `main`
-2. Merges the triggering branch (if not main) for the build
-3. Bumps `manifest-beta.json` version
-4. Commits only `manifest-beta.json` to `main`
-5. Builds artifacts from merged code
-6. Creates a GitHub pre-release
-
-If there's a merge conflict, the workflow fails with a clear error — resolve the conflict first.
+If the merge conflicts, resolve the conflict on the feature branch and dispatch again. If `main` moves before the atomic push, the push fails without updating either ref. Dispatch a fresh run from the intended branch to pick up the latest `main`. For a `main` beta, a fresh dispatch is required because rerunning the old run still uses the old dispatch SHA.
 
 ### Version Files
 

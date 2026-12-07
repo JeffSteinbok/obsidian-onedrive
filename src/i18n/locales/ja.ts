@@ -39,7 +39,8 @@ export const ja = {
 		tooltipLastSynced: 'OneDrive: 最終同期 {{time}}',
 		tooltipReady: 'OneDrive: 同期準備完了',
 		tooltipSyncing: 'OneDrive: ファイルを同期中...',
-		tooltipError: 'OneDrive: 同期エラーが発生しました。コンソールで詳細を確認してください。',
+		tooltipError:
+			'OneDrive: 同期エラーが発生しました。ログが有効な場合は、保管庫内の {{folder}} フォルダーを確認してください。',
 		tooltipDisconnected: 'OneDrive: 未接続。設定で接続してください。',
 		tooltipDefault: 'OneDrive',
 	},
@@ -60,13 +61,22 @@ export const ja = {
 			customClientIdRequired:
 				'職場または学校アカウントにはカスタムクライアントIDが必要です。独自のアプリケーションを登録する方法はセットアップドキュメントを参照してください。',
 			tenantIdRequired: 'テナントアカウントタイプにはテナントIDが必要です。',
-			reconnectRequiredIdentityChanged: 'アカウント設定が変更されました。OneDriveに再接続してください。',
+			reconnectRequiredIdentityChanged:
+				'アカウント設定が変更されました。OneDriveに再接続してください。',
 			accessModeSwitchedToFullAccess:
 				'アプリフォルダーモードは職場または学校アカウントでは利用できません。アクセスモードはフルアクセスに切り替わりました。',
+			deviceCodeRequestFailed: 'デバイスコードを要求できませんでした: {{message}}',
+			deviceCodeAuthenticationFailed: '認証に失敗しました: {{message}}',
+			authorizationDeclined: 'ユーザーが承認を拒否しました',
+			deviceCodeExpired: 'デバイスコードの有効期限が切れました。もう一度お試しください。',
+			deviceCodeNetworkErrors:
+				'認証中にネットワークエラーが繰り返し発生しました。接続を確認して、もう一度お試しください。',
+			deviceCodeCancelled: '認証がキャンセルされました',
 			entra: {
 				conditionalAccessBlocked:
 					'組織のポリシーによりこのサインイン方法はブロックされています。管理者に連絡するか、別のデバイスをお試しください。',
-				appNotAuthorized: 'このアプリケーションは組織でまだ承認されていません。管理者にアプリ登録の承認を依頼してください。',
+				appNotAuthorized:
+					'このアプリケーションは組織でまだ承認されていません。管理者にアプリ登録の承認を依頼してください。',
 				accountTypeMismatch:
 					'サインインしたアカウントが設定されたアカウントタイプと一致しません。設定でアカウントタイプを確認してください。',
 			},
@@ -78,7 +88,8 @@ export const ja = {
 			engineNotInitialized: '同期エンジンが初期化されていません。再接続してください。',
 			initializing: '同期はまだ初期化中です。しばらくしてから再度お試しください。',
 			alreadyInProgress: '同期は既に進行中です',
-			resolveConflictsBeforeAccessModeChange: 'アクセスモードを変更する前に、保留中の同期の競合を解決してください。',
+			resolveConflictsBeforeAccessModeChange:
+				'アクセスモードを変更する前に、保留中の同期の競合を解決してください。',
 			failed: '同期に失敗しました: {{message}}',
 			folderSet: '同期フォルダを設定しました: {{path}}',
 			folderSetShared: '同期フォルダを設定しました: {{path}}（共有）',
@@ -86,8 +97,10 @@ export const ja = {
 				'同期がリセットされました。デルタカーソル、ファイル状態、最終同期時刻がクリアされました。次回の同期でOneDriveから再読み込みし、ローカルファイルを調整します。',
 			disabledAfterLargeDelete:
 				'OneDrive同期: 無効化されました。削除を調査してから、プラグインを再有効化してください。',
-			cancelledAfterLargeDelete: 'OneDrive同期: キャンセルされました。保留中の削除は適用されませんでした。',
-			noFilesToSync: 'OneDrive同期: 同期するファイルがありません。まずファイルを編集または作成してください。',
+			cancelledAfterLargeDelete:
+				'OneDrive同期: キャンセルされました。保留中の削除は適用されませんでした。',
+			noFilesToSync:
+				'OneDrive同期: 同期するファイルがありません。まずファイルを編集または作成してください。',
 			deviceTypeSyncHint:
 				'ヒント：「アプリ設定を同期」と「プラグインを同期」はデフォルトで無効です。同じ種類のデバイス間（デスクトップ↔デスクトップ、またはモバイル↔モバイル）でのみ有効にしてください。そうしないと、ショートカット／レイアウト／プラグインが競合する可能性があります。',
 			file: 'ファイル',
@@ -98,7 +111,8 @@ export const ja = {
 				'OneDrive同期: {{syncedCount}} {{fileLabel}}を同期、{{conflictCount}} {{conflictLabel}}の解決が必要です',
 			completedWithDeferred:
 				'OneDrive sync: {{syncedCount}} {{fileLabel}} synced; {{retryCount}} {{retryLabel}} will retry automatically ({{lockedCount}} locked/deferred)',
-			folderChangesFailed: 'OneDrive同期: {{count}} 件のフォルダー変更を OneDrive に反映できませんでした。詳細はデバッグログを有効にして確認してください。',
+			folderChangesFailed:
+				'OneDrive同期: {{count}} 件のフォルダー変更を OneDrive に反映できませんでした。詳細はデバッグログを有効にして確認してください。',
 			engineFailed: 'OneDrive同期に失敗しました: {{message}}',
 		},
 		reconcile: {
@@ -184,6 +198,7 @@ export const ja = {
 		acceptIncoming: '受信の変更を受け入れる',
 		acceptBoth: '両方の変更を受け入れる',
 		unchangedLines: '... {{count}} 行は変更なし ...',
+		resolveError: '競合の解決を完了できませんでした。',
 		diffLoadError: '差分を読み込めませんでした',
 	},
 	largeDeleteModal: {
@@ -193,8 +208,7 @@ export const ja = {
 		summaryFiles:
 			'この同期では {{total}} ファイルが削除されます（閾値: {{threshold}}）。続行前に確認してください — これは意図しないリモート変更または誤ったローカル削除を示している可能性があります。',
 		localDeletesFile: '{{count}} ファイルがこの保管庫から削除されます（リモート変更による）',
-		localDeletesFiles:
-			'{{count}} ファイルがこの保管庫から削除されます（リモート変更による）',
+		localDeletesFiles: '{{count}} ファイルがこの保管庫から削除されます（リモート変更による）',
 		remoteDeletesFile: '{{count}} ファイルがOneDriveから削除されます（ローカル削除による）',
 		remoteDeletesFiles: '{{count}} ファイルがOneDriveから削除されます（ローカル削除による）',
 		hint: 'キャンセルまたは無効化した場合、デルタカーソルは保持され、次回の同期で同じプランが再確認されます。まだ何も削除されていません。',
@@ -216,7 +230,8 @@ export const ja = {
 				tenantIdName: 'テナントID',
 				tenantIdDesc: 'サインイン先のEntra IDテナント (ディレクトリ) ID。',
 				tenantIdPlaceholder: '例: 11111111-1111-1111-1111-111111111111',
-				appFolderUnavailable: 'アプリフォルダーモードは職場または学校アカウントでは利用できません。',
+				appFolderUnavailable:
+					'アプリフォルダーモードは職場または学校アカウントでは利用できません。',
 				reconnectRequired: ' この変更には再接続が必要です。',
 			},
 			accessMode: {
@@ -321,13 +336,15 @@ export const ja = {
 				name: 'Additional folders to sync',
 				desc: 'Advanced, this device only: hidden top-level folders (such as .claude) to sync, one per line. A device that does not list a folder neither uploads nor downloads it. Every file inside is checked on each sync, so keep these folders small or use .syncIgnore.',
 				placeholder: '.claude',
-				rejected: 'Ignored {{folders}}: only hidden top-level folders (starting with ".") other than the config folder can be added here.',
+				rejected:
+					'Ignored {{folders}}: only hidden top-level folders (starting with ".") other than the config folder can be added here.',
 			},
 			excludedFolders: {
 				name: 'Excluded folders',
 				desc: 'This device only. Enter one vault-relative folder per line. Each entry excludes that folder and everything under it. Existing files stay on this device and in OneDrive.',
 				placeholder: 'Attachments/PDFs',
-				rejected: 'Ignored {{folders}}. Use vault-relative folder paths without "." or ".." segments.',
+				rejected:
+					'Ignored {{folders}}. Use vault-relative folder paths without "." or ".." segments.',
 			},
 			status: {
 				name: '同期状態',
@@ -373,18 +390,17 @@ export const ja = {
 			},
 			reconcileFromCloud: {
 				name: 'クラウドから調整',
-				desc: 'クラウドを権威として扱う。OneDriveに存在しないローカルファイルを削除し、不足分をダウンロード。同期トークンのリセットで古いローカルファイルがクリアされない場合に使用。破壊的 — 大量削除には確認が必要。',
+				desc: 'クラウドを権威として扱う。OneDriveに存在しないローカルファイルを削除し、不足分をダウンロード。同期トークンのリセットで古いローカルファイルがクリアされない場合に使用。予定されている変更には確認が必要です。',
 				button: 'クラウドから調整',
 			},
 			reconcileToCloud: {
 				name: 'Force upload local to cloud',
-				desc: 'Treat the local vault as authoritative. Uploads local files that differ from OneDrive and deletes remote files that no longer exist locally. Use to recover from cloud-side corruption or a bad sync. Destructive — confirmation required for large deletes.',
+				desc: 'Treat the local vault as authoritative. Uploads local files that differ from OneDrive and deletes remote files that no longer exist locally. Use to recover from cloud-side corruption or a bad sync. Planned changes require confirmation.',
 				button: 'Force upload local to cloud',
 			},
 			customClientId: {
 				toggleName: 'カスタムクライアントIDを使用',
-				toggleDesc:
-					'独自のAzure ADアプリ登録を使用。セットアップ手順はREADMEを参照。',
+				toggleDesc: '独自のAzure ADアプリ登録を使用。セットアップ手順はREADMEを参照。',
 				name: 'カスタムクライアントID',
 				desc: 'Azure ADアプリケーション（クライアント）ID',
 				helpPrefix: '',
@@ -395,7 +411,8 @@ export const ja = {
 		},
 		experimental: {
 			heading: '実験的',
-			description: 'これらの設定はパフォーマンスを向上させる可能性がありますが、完全にはテストされていません。自己責任で使用してください。',
+			description:
+				'これらの設定はパフォーマンスを向上させる可能性がありますが、完全にはテストされていません。自己責任で使用してください。',
 			skipFolderChecks: {
 				name: 'フォルダ存在チェックをスキップ',
 				desc: 'アップロード前にフォルダが存在することを確認するAPI呼び出しをスキップ。OneDriveは親フォルダを自動作成するため、通常は安全で高速です。',

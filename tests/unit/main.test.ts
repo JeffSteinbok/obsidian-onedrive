@@ -1,3 +1,10 @@
+import type { SyncEngine } from '../../src/sync/syncEngine';
+import type {
+	LargeDeleteDecision,
+	LargeDeleteWarningInfo,
+	ReconcileOperation,
+} from '../../src/types';
+
 const mocks = vi.hoisted(() => {
 	const logger = {
 		debug: vi.fn(),
@@ -5,7 +12,6 @@ const mocks = vi.hoisted(() => {
 		warn: vi.fn(),
 		error: vi.fn(),
 		setLogLevel: vi.fn(),
-		setDebugMode: vi.fn(),
 		enableFileLogging: vi.fn(),
 		setVaultLogHook: vi.fn(),
 	};
@@ -48,7 +54,7 @@ const mocks = vi.hoisted(() => {
 		getLastSyncTime: vi.fn().mockReturnValue(0),
 		clearState: vi.fn(),
 		getDeltaLink: vi.fn(),
-		getPendingReconcileOperations: vi.fn().mockReturnValue([]),
+		getPendingReconcileOperations: vi.fn<() => readonly ReconcileOperation[]>().mockReturnValue([]),
 		isFirstSync: vi.fn().mockReturnValue(true),
 	};
 
@@ -84,6 +90,8 @@ const mocks = vi.hoisted(() => {
 		setConflictCount: vi.fn(),
 	};
 
+	const largeDeleteModal = { open: vi.fn() };
+
 	const deviceCodeModal = {
 		open: vi.fn(),
 	};
@@ -115,7 +123,7 @@ const mocks = vi.hoisted(() => {
 		FileOperations: vi.fn().mockImplementation(function () {
 			return {};
 		}),
-		SyncEngine: vi.fn().mockImplementation(function () {
+		SyncEngine: vi.fn(function (..._args: ConstructorParameters<typeof SyncEngine>) {
 			return syncEngine;
 		}),
 		SyncStateManager: vi.fn().mockImplementation(function () {
@@ -135,6 +143,14 @@ const mocks = vi.hoisted(() => {
 		}),
 		StatusBarManager: vi.fn().mockImplementation(function () {
 			return statusBarManager;
+		}),
+		largeDeleteModal,
+		LargeDeleteWarningModal: vi.fn(function (
+			_app: unknown,
+			_info: LargeDeleteWarningInfo,
+			_decide: (decision: LargeDeleteDecision) => void
+		) {
+			return largeDeleteModal;
 		}),
 		DeviceCodeModal: vi.fn().mockImplementation(function () {
 			return deviceCodeModal;
@@ -206,9 +222,13 @@ vi.mock('../../src/ui/authModal', () => ({
 	DeviceCodeModal: mocks.DeviceCodeModal,
 }));
 
+vi.mock('../../src/ui/modals', () => ({
+	LargeDeleteWarningModal: mocks.LargeDeleteWarningModal,
+}));
+
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import OneDriveSyncPlugin from '../../src/main';
-import { DEFAULT_SETTINGS, OneDriveAccessMode } from '../../src/types';
+import { DEFAULT_SETTINGS, OneDriveAccessMode, SyncDirection } from '../../src/types';
 
 const createApp = () => ({
 	vault: {
@@ -297,8 +317,21 @@ describe('OneDriveSyncPlugin', () => {
 
 	it('normalizes stored exclusions and uses them for this device’s sync scope', async () => {
 		vi.mocked(plugin.loadData).mockResolvedValue({
-			excludedSyncFolders: [' PDFs/ ', 'PDFs', '', 'Attachments\\Books', 'Attachments//Books/', '.', './PDFs',
-				'PDFs/../Notes', 'PDFs/./Notes', '/absolute', 'C:\\absolute', '\\\\server\\share', 42],
+			excludedSyncFolders: [
+				' PDFs/ ',
+				'PDFs',
+				'',
+				'Attachments\\Books',
+				'Attachments//Books/',
+				'.',
+				'./PDFs',
+				'PDFs/../Notes',
+				'PDFs/./Notes',
+				'/absolute',
+				'C:\\absolute',
+				'\\\\server\\share',
+				42,
+			],
 		});
 		await plugin.loadSettings();
 
@@ -318,8 +351,13 @@ describe('OneDriveSyncPlugin', () => {
 		vi.mocked(plugin.saveData).mockClear();
 		const validation = await plugin.onExcludedSyncFoldersChanged([' PDFs/ ', '/absolute', 'PDFs']);
 
-		expect(validation).toEqual({ folders: ['PDFs'], rejected: [{ folder: '/absolute', reason: 'invalid' }] });
-		expect(plugin.saveData).toHaveBeenCalledWith(expect.objectContaining({ excludedSyncFolders: ['PDFs'] }));
+		expect(validation).toEqual({
+			folders: ['PDFs'],
+			rejected: [{ folder: '/absolute', reason: 'invalid' }],
+		});
+		expect(plugin.saveData).toHaveBeenCalledWith(
+			expect.objectContaining({ excludedSyncFolders: ['PDFs'] })
+		);
 		await plugin.onExcludedSyncFoldersChanged(['PDFs']);
 		expect(plugin.saveData).toHaveBeenCalledTimes(1);
 	});
@@ -384,8 +422,9 @@ describe('OneDriveSyncPlugin', () => {
 		const triggerManualSync = vi.spyOn(plugin, 'triggerManualSync').mockResolvedValue(undefined);
 		await plugin.onload();
 
-		const command = vi.mocked(plugin.addCommand).mock.calls
-			.map(([entry]) => entry)
+		const command = vi
+			.mocked(plugin.addCommand)
+			.mock.calls.map(([entry]) => entry)
 			.find((entry) => entry.id === 'force-full-sync');
 		expect(command?.name).toBe('Force full sync (rebuild sync state)');
 
@@ -515,39 +554,50 @@ describe('OneDriveSyncPlugin', () => {
 			await plugin.onload();
 		};
 
-		it.each(['sign-in', 'remote folder', 'App Folder'])('stops the previous manager before replacing it after %s', async (change) => {
-			const createManager = function () {
-				return { ...mocks.eventManager };
-			};
-			mocks.EventManager.mockImplementationOnce(createManager).mockImplementationOnce(createManager);
-			await loadConnected();
-			expect(mocks.eventManager.startListening).toHaveBeenCalledTimes(1);
+		it.each(['sign-in', 'remote folder', 'App Folder'])(
+			'stops the previous manager before replacing it after %s',
+			async (change) => {
+				const createManager = function () {
+					return { ...mocks.eventManager };
+				};
+				mocks.EventManager.mockImplementationOnce(createManager).mockImplementationOnce(
+					createManager
+				);
+				await loadConnected();
+				expect(mocks.eventManager.startListening).toHaveBeenCalledTimes(1);
 
-			if (change === 'sign-in') {
-				mocks.deviceCodeClient.authenticate.mockResolvedValueOnce({
-					access_token: 'at', refresh_token: 'rt', expires_in: 3600,
-				});
-				await plugin.authenticate();
-			} else if (change === 'remote folder') {
-				await plugin.onRemoteFolderChanged({ path: '/NewVault', name: 'NewVault', isShared: false });
-			} else {
-				await plugin.onAppFolderSubpathChanged('NewVault');
+				if (change === 'sign-in') {
+					mocks.deviceCodeClient.authenticate.mockResolvedValueOnce({
+						access_token: 'at',
+						refresh_token: 'rt',
+						expires_in: 3600,
+					});
+					await plugin.authenticate();
+				} else if (change === 'remote folder') {
+					await plugin.onRemoteFolderChanged({
+						path: '/NewVault',
+						name: 'NewVault',
+						isShared: false,
+					});
+				} else {
+					await plugin.onAppFolderSubpathChanged('NewVault');
+				}
+
+				expect(mocks.eventManager.stopListening).toHaveBeenCalledTimes(1);
+				expect(mocks.EventManager).toHaveBeenCalledTimes(2);
+				expect(mocks.eventManager.startListening).toHaveBeenCalledTimes(2);
+				expect(mocks.eventManager.stopListening.mock.invocationCallOrder[0]).toBeLessThan(
+					mocks.EventManager.mock.invocationCallOrder[1]
+				);
+
+				const [, retiredSync] = mocks.EventManager.mock.calls[0];
+				const [, currentSync] = mocks.EventManager.mock.calls[1];
+				await retiredSync();
+				expect(mocks.syncEngine.performSync).not.toHaveBeenCalled();
+				await currentSync();
+				expect(mocks.syncEngine.performSync).toHaveBeenCalledOnce();
 			}
-
-			expect(mocks.eventManager.stopListening).toHaveBeenCalledTimes(1);
-			expect(mocks.EventManager).toHaveBeenCalledTimes(2);
-			expect(mocks.eventManager.startListening).toHaveBeenCalledTimes(2);
-			expect(mocks.eventManager.stopListening.mock.invocationCallOrder[0]).toBeLessThan(
-				mocks.EventManager.mock.invocationCallOrder[1]
-			);
-
-			const [, retiredSync] = mocks.EventManager.mock.calls[0];
-			const [, currentSync] = mocks.EventManager.mock.calls[1];
-			await retiredSync();
-			expect(mocks.syncEngine.performSync).not.toHaveBeenCalled();
-			await currentSync();
-			expect(mocks.syncEngine.performSync).toHaveBeenCalledOnce();
-		});
+		);
 
 		it('refuses both folder changes while manual or automatic sync is running', async () => {
 			await loadConnected();
@@ -565,9 +615,11 @@ describe('OneDriveSyncPlugin', () => {
 		it('blocks sync while a shared folder change awaits its remote path', async () => {
 			await loadConnected({ accessMode: OneDriveAccessMode.FULL_ACCESS });
 			let finish!: (path: string) => void;
-			mocks.oneDriveClient.resolveSharedFolderPath.mockReturnValueOnce(new Promise((resolve) => {
-				finish = resolve;
-			}));
+			mocks.oneDriveClient.resolveSharedFolderPath.mockReturnValueOnce(
+				new Promise((resolve) => {
+					finish = resolve;
+				})
+			);
 
 			const change = plugin.onRemoteFolderChanged({
 				path: '/NewVault',
@@ -591,9 +643,11 @@ describe('OneDriveSyncPlugin', () => {
 		it('refuses a folder change during reconcile and accepts it after reconcile finishes', async () => {
 			await loadConnected();
 			let finish!: () => void;
-			mocks.syncEngine.reconcileFromCloud.mockReturnValueOnce(new Promise<void>((resolve) => {
-				finish = resolve;
-			}));
+			mocks.syncEngine.reconcileFromCloud.mockReturnValueOnce(
+				new Promise<void>((resolve) => {
+					finish = resolve;
+				})
+			);
 			const reconcile = plugin.reconcileFromCloud();
 			await plugin.onAppFolderSubpathChanged('NewVault');
 			expect(mocks.syncStateManager.clearState).not.toHaveBeenCalled();
@@ -605,12 +659,100 @@ describe('OneDriveSyncPlugin', () => {
 			expect(plugin.settings.appFolderSubpath).toBe('NewVault');
 		});
 
+		it.each(['reconcileFromCloud', 'reconcileToCloud'] as const)(
+			'%s persists completed state and skips writes on cancellation',
+			async (reconcile) => {
+				await loadConnected();
+				const save = vi.spyOn(plugin, 'saveSettings');
+				mocks.syncEngine[reconcile]
+					.mockResolvedValueOnce('cancelled')
+					.mockResolvedValueOnce('completed');
+
+				await plugin[reconcile]();
+				expect(save).not.toHaveBeenCalled();
+				expect(plugin.getSyncStatusInfo().status).toBe('idle');
+
+				await plugin[reconcile]();
+				expect(save).toHaveBeenCalledOnce();
+				expect(plugin.getSyncStatusInfo().status).toBe('idle');
+			}
+		);
+
+		it.each([
+			['reconcileFromCloud', SyncDirection.DOWNLOAD],
+			['reconcileToCloud', SyncDirection.UPLOAD],
+		] as const)(
+			'%s saves newly queued retries before propagating a failure',
+			async (reconcile, direction) => {
+				await loadConnected();
+				const save = vi.spyOn(plugin, 'saveSettings');
+				const failure = new Error('one reconcile operation failed');
+				mocks.syncStateManager.getPendingReconcileOperations
+					.mockReturnValueOnce([])
+					.mockReturnValueOnce([{ path: 'pending.md', direction }]);
+				mocks.syncEngine[reconcile].mockRejectedValueOnce(failure);
+
+				await expect(plugin[reconcile]()).rejects.toBe(failure);
+				expect(save).toHaveBeenCalledOnce();
+				expect(plugin.getSyncStatusInfo().status).toBe('error');
+
+				await plugin.triggerManualSync();
+				expect(mocks.eventManager.triggerManualSync).toHaveBeenCalledOnce();
+			}
+		);
+
+		it.each(['proceed', 'cancel', 'disable'] as const)(
+			'returns the large-delete decision %s to the sync engine',
+			async (decision) => {
+				await loadConnected();
+				const disablePlugin = vi.fn();
+				Object.assign(plugin.app, { plugins: { disablePlugin } });
+				const schedule = vi.spyOn(window, 'setTimeout').mockReturnValue(42);
+				try {
+					const handler = mocks.SyncEngine.mock.calls[0][7]?.largeDeleteWarningHandler;
+					const info = {
+						localDeleteCount: 25,
+						remoteDeleteCount: 0,
+						threshold: 10,
+						sampleLocalDeletes: ['note.md'],
+						sampleRemoteDeletes: [],
+					};
+					if (!handler) throw new Error('Expected a large-delete warning handler');
+					const result = handler(info);
+					expect(mocks.largeDeleteModal.open).toHaveBeenCalledOnce();
+					expect(mocks.LargeDeleteWarningModal).toHaveBeenCalledWith(
+						plugin.app,
+						info,
+						expect.any(Function)
+					);
+
+					const decide = mocks.LargeDeleteWarningModal.mock.calls[0][2];
+					decide(decision);
+					await expect(result).resolves.toBe(decision);
+					expect(disablePlugin).not.toHaveBeenCalled();
+					if (decision === 'disable') {
+						expect(schedule).toHaveBeenCalledExactlyOnceWith(expect.any(Function), 0);
+						const [disable] = schedule.mock.calls[0];
+						if (typeof disable !== 'function') throw new Error('Expected a scheduled function');
+						disable();
+						expect(disablePlugin).toHaveBeenCalledExactlyOnceWith(plugin.manifest.id);
+					} else {
+						expect(schedule).not.toHaveBeenCalled();
+					}
+				} finally {
+					schedule.mockRestore();
+				}
+			}
+		);
+
 		it('clears startup sync and detaches the vault log hook on unload', async () => {
 			const setTimeout = vi.spyOn(window, 'setTimeout').mockReturnValue(42);
 			const clearTimeout = vi.spyOn(window, 'clearTimeout');
 			try {
 				await loadConnected({ startupSyncDelay: 10 });
-				await vi.waitFor(() => expect(setTimeout).toHaveBeenCalledWith(expect.any(Function), 10_000));
+				await vi.waitFor(() =>
+					expect(setTimeout).toHaveBeenCalledWith(expect.any(Function), 10_000)
+				);
 
 				plugin.onunload();
 				await plugin.saveSettings();
@@ -627,9 +769,11 @@ describe('OneDriveSyncPlugin', () => {
 
 		it('does not start listeners or a startup timer when initialization finishes after unload', async () => {
 			let finish!: (path: string) => void;
-			mocks.oneDriveClient.resolveAppFolderPath.mockReturnValueOnce(new Promise<string>((resolve) => {
-				finish = resolve;
-			}));
+			mocks.oneDriveClient.resolveAppFolderPath.mockReturnValueOnce(
+				new Promise<string>((resolve) => {
+					finish = resolve;
+				})
+			);
 			const setTimeout = vi.spyOn(window, 'setTimeout');
 			try {
 				await loadConnected({ startupSyncDelay: 10 });
@@ -648,10 +792,16 @@ describe('OneDriveSyncPlugin', () => {
 
 		it('ignores a sign-in result that arrives after unload', async () => {
 			await plugin.onload();
-			let finish!: (tokens: { access_token: string; refresh_token: string; expires_in: number }) => void;
-			mocks.deviceCodeClient.authenticate.mockReturnValueOnce(new Promise((resolve) => {
-				finish = resolve;
-			}));
+			let finish!: (tokens: {
+				access_token: string;
+				refresh_token: string;
+				expires_in: number;
+			}) => void;
+			mocks.deviceCodeClient.authenticate.mockReturnValueOnce(
+				new Promise((resolve) => {
+					finish = resolve;
+				})
+			);
 			const authentication = plugin.authenticate();
 			plugin.onunload();
 			finish({ access_token: 'at', refresh_token: 'rt', expires_in: 3600 });
@@ -832,56 +982,65 @@ describe('OneDriveSyncPlugin', () => {
 	it.each([
 		[OneDriveAccessMode.FULL_ACCESS, OneDriveAccessMode.APP_FOLDER],
 		[OneDriveAccessMode.APP_FOLDER, OneDriveAccessMode.FULL_ACCESS],
-	])('clears and saves sync state when switching from %s to %s while disconnected', async (from, to) => {
-		const { SyncStateManager } = await vi.importActual<typeof import('../../src/sync/syncState')>(
-			'../../src/sync/syncState'
-		);
-		await plugin.onload();
-		const state = new SyncStateManager();
-		state.loadState({
-			lastSyncTime: 1,
-			deltaLink: 'https://old-scope.example/delta',
-			fileStates: [],
-			folderStates: [],
-		});
-		state.setFileState('Note.md', {
-			path: 'Note.md',
-			localMtime: 1,
-			size: 1,
-			remoteHash: 'old-hash',
-			remoteModifiedTime: 1,
-			oneDriveId: 'old-file',
-		});
-		state.setFolderState('old-folder', 'Folder');
-		(plugin as any).syncStateManager = state;
-		const targets = { remotePath: '/Vault', appFolderSubpath: 'Notes', appFolderSubpathConfirmed: true };
-		const toggles = {
-			syncAppSettings: false,
-			syncPluginManifests: false,
-			syncPluginData: false,
-			syncCssSnippets: false,
-			syncBookmarks: false,
-		};
-		Object.assign(plugin.settings, targets, {
-			accessMode: from,
-			syncAppSettings: true,
-			syncPluginManifests: true,
-			syncPluginData: true,
-			syncCssSnippets: true,
-			syncBookmarks: true,
-		});
+	])(
+		'clears and saves sync state when switching from %s to %s while disconnected',
+		async (from, to) => {
+			const { SyncStateManager } = await vi.importActual<typeof import('../../src/sync/syncState')>(
+				'../../src/sync/syncState'
+			);
+			await plugin.onload();
+			const state = new SyncStateManager();
+			state.loadState({
+				lastSyncTime: 1,
+				deltaLink: 'https://old-scope.example/delta',
+				fileStates: [],
+				folderStates: [],
+			});
+			state.setFileState('Note.md', {
+				path: 'Note.md',
+				localMtime: 1,
+				size: 1,
+				remoteHash: 'old-hash',
+				remoteModifiedTime: 1,
+				oneDriveId: 'old-file',
+			});
+			state.setFolderState('old-folder', 'Folder');
+			(plugin as any).syncStateManager = state;
+			const targets = {
+				remotePath: '/Vault',
+				appFolderSubpath: 'Notes',
+				appFolderSubpathConfirmed: true,
+			};
+			const toggles = {
+				syncAppSettings: false,
+				syncPluginManifests: false,
+				syncPluginData: false,
+				syncCssSnippets: false,
+				syncBookmarks: false,
+			};
+			Object.assign(plugin.settings, targets, {
+				accessMode: from,
+				syncAppSettings: true,
+				syncPluginManifests: true,
+				syncPluginData: true,
+				syncCssSnippets: true,
+				syncBookmarks: true,
+			});
 
-		await plugin.onAccessModeChanged(to);
+			await plugin.onAccessModeChanged(to);
 
-		expect(plugin.saveData).toHaveBeenCalledWith(expect.objectContaining({
-			accessMode: to,
-			...targets,
-			...toggles,
-			syncState: expect.objectContaining({ lastSyncTime: 0, fileStates: [] }),
-		}));
-		expect(plugin.settings.syncState?.deltaLink).toBeUndefined();
-		expect(plugin.settings.syncState?.folderStates ?? []).toEqual([]);
-	});
+			expect(plugin.saveData).toHaveBeenCalledWith(
+				expect.objectContaining({
+					accessMode: to,
+					...targets,
+					...toggles,
+					syncState: expect.objectContaining({ lastSyncTime: 0, fileStates: [] }),
+				})
+			);
+			expect(plugin.settings.syncState?.deltaLink).toBeUndefined();
+			expect(plugin.settings.syncState?.folderStates ?? []).toEqual([]);
+		}
+	);
 
 	it('retires the old connection on a mode switch and uses only the selected mode target', async () => {
 		mocks.tokenStorage.hasTokens.mockReturnValue(true);
@@ -913,7 +1072,10 @@ describe('OneDriveSyncPlugin', () => {
 		});
 		await plugin.authenticate();
 
-		expect(mocks.OneDriveClient).toHaveBeenLastCalledWith(expect.anything(), OneDriveAccessMode.APP_FOLDER);
+		expect(mocks.OneDriveClient).toHaveBeenLastCalledWith(
+			expect.anything(),
+			OneDriveAccessMode.APP_FOLDER
+		);
 		expect(mocks.oneDriveClient.setRemoteDrive).not.toHaveBeenCalled();
 	});
 
@@ -921,9 +1083,10 @@ describe('OneDriveSyncPlugin', () => {
 		mocks.tokenStorage.hasTokens.mockReturnValue(true);
 		await plugin.onload();
 		const mode = plugin.settings.accessMode;
-		const newMode = mode === OneDriveAccessMode.APP_FOLDER
-			? OneDriveAccessMode.FULL_ACCESS
-			: OneDriveAccessMode.APP_FOLDER;
+		const newMode =
+			mode === OneDriveAccessMode.APP_FOLDER
+				? OneDriveAccessMode.FULL_ACCESS
+				: OneDriveAccessMode.APP_FOLDER;
 
 		mocks.eventManager.isSyncInProgress.mockReturnValue(true);
 		await plugin.onAccessModeChanged(newMode);
@@ -1038,7 +1201,10 @@ describe('OneDriveSyncPlugin', () => {
 
 	describe('when GET /me fails after sign-in (#208)', () => {
 		const graph502 = () =>
-			Object.assign(new Error('Failed to get user info: '), { statusCode: 502, code: 'UnknownError' });
+			Object.assign(new Error('Failed to get user info: '), {
+				statusCode: 502,
+				code: 'UnknownError',
+			});
 
 		const signIn = async () => {
 			(plugin as any).loadData = vi.fn().mockResolvedValue({
@@ -1383,12 +1549,12 @@ describe('OneDriveSyncPlugin', () => {
 		// as a post-construction setter that is easy to forget.
 		// The 5th constructor argument (index 4) is syncOnFileChange.
 		expect(mocks.EventManager).toHaveBeenCalledWith(
-			expect.anything(),       // app
-			expect.any(Function),    // onSyncTriggered
-			expect.anything(),       // stateManager
-			expect.any(Function),    // shouldSyncPath
-			false,                   // syncOnFileChange — persisted value
-			3000                     // fileChangeSyncDelayMs — default
+			expect.anything(), // app
+			expect.any(Function), // onSyncTriggered
+			expect.anything(), // stateManager
+			expect.any(Function), // shouldSyncPath
+			false, // syncOnFileChange — persisted value
+			3000 // fileChangeSyncDelayMs — default
 		);
 	});
 

@@ -20,15 +20,18 @@ Instead of polling OneDrive every few minutes (battery-draining), this plugin us
 ## Conflict Resolution
 
 **Last Write Wins (Default)**:
+
 - Compares modification times
 - Newer file overwrites older file
 - Simple and automatic
 
 **Create Duplicate**:
+
 - Saves the remote version beside the original, for example `notes/note (conflict 2026-05-25 12-30-45).md`
 - Keeps both versions
 - You manually merge later
 
 **Manual**:
+
 - Shows a modal asking which version to keep
 - You decide for each conflict. **Accept Both Changes** saves the incoming version beside the original.

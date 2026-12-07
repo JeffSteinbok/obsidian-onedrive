@@ -2,9 +2,10 @@ import { defineConfig } from 'vitest/config';
 import path from 'path';
 
 export default defineConfig({
+	oxc: { decorator: { legacy: true } },
 	resolve: {
 		alias: {
-			obsidian: path.resolve(__dirname, 'tests/__mocks__/obsidian.ts'),
+			obsidian: path.resolve(import.meta.dirname, 'tests/__mocks__/obsidian.ts'),
 		},
 	},
 	test: {
@@ -14,16 +15,27 @@ export default defineConfig({
 		coverage: {
 			provider: 'v8',
 			reporter: ['text', 'json', 'html'],
-			// src/ui/ holds Obsidian view code that tests only smoke-test (e.g.
-			// settings visibility rules); counting it whenever a test imports it
-			// would swing the global totals by ~10 points.
-			exclude: ['tests/', 'node_modules/', '*.config.*', 'main.js', 'version-bump.mjs', 'src/ui/**'],
+			// Use product sources, including the settings view exercised by unit tests.
+			include: ['src/*.ts', 'src/!(ui)/**/*.ts', 'src/ui/settings.ts'],
 			thresholds: {
 				// Global minimums - fail CI if overall coverage drops
-				lines: 70,
-				branches: 65,
+				lines: 78,
+				branches: 74,
 				functions: 70,
-				statements: 70,
+				statements: 77,
+
+				'src/auth/authProvider.ts': {
+					lines: 95,
+				},
+				'src/auth/deviceCodeFlow.ts': {
+					lines: 90,
+				},
+				'src/main.ts': {
+					lines: 70,
+				},
+				'src/ui/settings.ts': {
+					lines: 10,
+				},
 
 				// Critical sync/api code needs higher coverage
 				'src/sync/syncEngine.ts': {

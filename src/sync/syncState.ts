@@ -82,8 +82,7 @@ export class SyncStateManager {
 			const originals = paths.filter((path) => !isConflictCopyPath(path));
 			const candidates = (originals.length > 0 ? originals : paths).slice().sort();
 			const indexWinner = this.oneDriveIdToPath.get(oneDriveId);
-			const keeper =
-				indexWinner && candidates.includes(indexWinner) ? indexWinner : candidates[0];
+			const keeper = indexWinner && candidates.includes(indexWinner) ? indexWinner : candidates[0];
 			for (const path of paths) {
 				if (path === keeper) continue;
 				const state = this.state.fileStates.get(path);
@@ -153,8 +152,8 @@ export class SyncStateManager {
 			deltaLink: data.deltaLink,
 			deltaLinkScoped: data.deltaLinkScoped,
 			obsidianDeltaLink: data.obsidianDeltaLink,
-			pendingRemoteItems: data.pendingRemoteItems?.filter((item) =>
-				item.__resolvedVaultPath && isVaultRelativePath(item.__resolvedVaultPath)
+			pendingRemoteItems: data.pendingRemoteItems?.filter(
+				(item) => item.__resolvedVaultPath && isVaultRelativePath(item.__resolvedVaultPath)
 			),
 			pendingReconcileOperations: data.pendingReconcileOperations?.filter(({ path }) =>
 				isVaultRelativePath(path)
@@ -455,20 +454,6 @@ export class SyncStateManager {
 	 */
 	isFirstSync(): boolean {
 		return this.state.lastSyncTime === 0;
-	}
-
-	/**
-	 * Reset for a full re-scan. Clears delta cursors (main + .obsidian),
-	 * fileStates and lastSyncTime so the next sync re-reads everything from
-	 * server and recomputes local↔remote correspondences from scratch.
-	 *
-	 * Note: cleared state means etag/hash checks will not short-circuit, so
-	 * size-match heuristics in the first-sync planner will be used to avoid
-	 * unnecessary re-downloads.
-	 */
-	clearDeltaLink(): void {
-		// Alias for clearState() - kept for backwards compatibility
-		this.clearState();
 	}
 
 	/**

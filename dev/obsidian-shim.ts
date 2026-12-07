@@ -75,10 +75,22 @@ class ButtonComponent {
 		this.el = document.createElement('button');
 		container.appendChild(this.el);
 	}
-	setButtonText(text: string): this { this.el.textContent = text; return this; }
-	setCta(): this { this.el.classList.add('mod-cta'); return this; }
-	setWarning(): this { this.el.classList.add('mod-warning'); return this; }
-	onClick(cb: () => void): this { this.el.addEventListener('click', cb); return this; }
+	setButtonText(text: string): this {
+		this.el.textContent = text;
+		return this;
+	}
+	setCta(): this {
+		this.el.classList.add('mod-cta');
+		return this;
+	}
+	setWarning(): this {
+		this.el.classList.add('mod-warning');
+		return this;
+	}
+	onClick(cb: () => void): this {
+		this.el.addEventListener('click', cb);
+		return this;
+	}
 }
 
 class ToggleComponent {
@@ -216,7 +228,9 @@ class SliderComponent {
 		return this;
 	}
 
-	setDynamicTooltip(): this { return this; }
+	setDynamicTooltip(): this {
+		return this;
+	}
 
 	onChange(cb: (value: number) => void): this {
 		this._onChange = cb;
@@ -253,7 +267,10 @@ declare global {
 	}
 }
 
-HTMLElement.prototype.createEl = function (tag: string, attrs?: { text?: string; cls?: string; href?: string }): HTMLElement {
+HTMLElement.prototype.createEl = function (
+	tag: string,
+	attrs?: { text?: string; cls?: string; href?: string }
+): HTMLElement {
 	const el = document.createElement(tag);
 	if (attrs?.text) el.textContent = attrs.text;
 	if (attrs?.cls) el.className = attrs.cls;
@@ -262,7 +279,10 @@ HTMLElement.prototype.createEl = function (tag: string, attrs?: { text?: string;
 	return el;
 };
 
-HTMLElement.prototype.createDiv = function (attrs?: { cls?: string; text?: string }): HTMLDivElement {
+HTMLElement.prototype.createDiv = function (attrs?: {
+	cls?: string;
+	text?: string;
+}): HTMLDivElement {
 	const el = document.createElement('div');
 	if (attrs?.cls) el.className = attrs.cls;
 	if (attrs?.text) el.textContent = attrs.text;

@@ -97,7 +97,8 @@ export interface OneDriveUser {
 // Sync Types
 // ============================================================================
 
-export type ConfigSyncToggles = Pick<PluginSettings,
+export type ConfigSyncToggles = Pick<
+	PluginSettings,
 	'syncPluginManifests' | 'syncAppSettings' | 'syncCssSnippets' | 'syncBookmarks' | 'syncPluginData'
 >;
 
@@ -172,7 +173,11 @@ export enum SyncDirection {
 type LocalFileSnapshot = { mtime: number; size: number };
 
 export type ReconcileOperation = { path: string } & (
-	| { direction: SyncDirection.DOWNLOAD; remoteState?: FileState; expectedLocalStat?: LocalFileSnapshot | null }
+	| {
+			direction: SyncDirection.DOWNLOAD;
+			remoteState?: FileState;
+			expectedLocalStat?: LocalFileSnapshot | null;
+	  }
 	| { direction: SyncDirection.UPLOAD; remoteState?: FileState }
 	| { direction: SyncDirection.DELETE_REMOTE; deleteRemoteId: string }
 );
@@ -183,33 +188,40 @@ export type SyncOperation = {
 	| { direction: SyncDirection.DELETE_REMOTE; deleteRemoteId: string; deleteRemoteETag?: string }
 	| { direction: Exclude<SyncDirection, SyncDirection.DELETE_REMOTE>; deleteRemoteId?: never }
 ) & {
-	localState?: FileState;
-	remoteState?: FileState;
-	// For MOVE operations: the OneDrive ID of the item to move
-	moveFromId?: string;
-	moveWithRemoteChange?: boolean;
-	/**
-	 * True when this DOWNLOAD writes a CREATE_DUPLICATE conflict copy to a new
-	 * dated path. Such a copy has no remote counterpart of its own yet, so it
-	 * must NOT inherit the base item's oneDriveId — two paths sharing one id
-	 * corrupts every id-keyed inference we make (issues #177, #178).
-	 */
-	isConflictCopy?: boolean;
-	/** Restore a deleted file only while its local path is still absent. */
-	restoreDeletedFile?: boolean;
-	/** Local version authorized for download replacement. Null requires an absent path. */
-	expectedLocalStat?: LocalFileSnapshot | null;
-	/** Conflict copy that must be written before uploading an untracked local file. */
-	preserveRemoteCopyAt?: string;
-};
+		localState?: FileState;
+		remoteState?: FileState;
+		// For MOVE operations: the OneDrive ID of the item to move
+		moveFromId?: string;
+		moveWithRemoteChange?: boolean;
+		/**
+		 * True when this DOWNLOAD writes a CREATE_DUPLICATE conflict copy to a new
+		 * dated path. Such a copy has no remote counterpart of its own yet, so it
+		 * must NOT inherit the base item's oneDriveId — two paths sharing one id
+		 * corrupts every id-keyed inference we make (issues #177, #178).
+		 */
+		isConflictCopy?: boolean;
+		/** Restore a deleted file only while its local path is still absent. */
+		restoreDeletedFile?: boolean;
+		/** Local version authorized for download replacement. Null requires an absent path. */
+		expectedLocalStat?: LocalFileSnapshot | null;
+		/** Conflict copy that must be written before uploading an untracked local file. */
+		preserveRemoteCopyAt?: string;
+	};
 
-export interface LargeDeleteWarningInfo {
+interface ReconcilePreview {
+	direction: 'from-cloud' | 'to-cloud';
+	addCount: number;
+	replaceCount: number;
+	sampleAdds: string[];
+	sampleReplacements: string[];
+}
+
+export type LargeDeleteWarningInfo = {
 	localDeleteCount: number; // files about to be deleted from the local vault (driven by remote)
 	remoteDeleteCount: number; // files about to be deleted from OneDrive (driven by local)
-	threshold: number;
 	sampleLocalDeletes: string[]; // up to 10 example paths
 	sampleRemoteDeletes: string[]; // up to 10 example paths
-}
+} & ({ threshold: number; reconcile?: never } | { reconcile: ReconcilePreview });
 
 export type LargeDeleteDecision = 'proceed' | 'cancel' | 'disable';
 
@@ -223,7 +235,10 @@ export type LargeDeleteWarningHandler = (
  */
 export interface SyncEngineConflictQueue {
 	setSyncInProgress(inProgress: boolean): void;
-	refreshIncoming(item: PendingRemoteItem, download: (id: string) => Promise<ArrayBuffer>): Promise<void>;
+	refreshIncoming(
+		item: PendingRemoteItem,
+		download: (id: string) => Promise<ArrayBuffer>
+	): Promise<void>;
 	/** Check if a conflict exists for the given path */
 	hasConflict(path: string): boolean;
 	/** Add a new conflict to the queue */
@@ -276,7 +291,7 @@ export interface SyncEngineOptions {
 	/** Plugin version for User-Agent headers */
 	pluginVersion?: string;
 	/** Max concurrent upload/download operations */
-	maxConcurrentOperations?: number;
+	getMaxConcurrentOperations?: () => number;
 	/**
 	 * Returns true if atomic PATCH moves should be used instead of
 	 * delete+upload. A getter, not a snapshot: the user can toggle this in
@@ -496,22 +511,8 @@ export class AuthenticationError extends OneDriveError {
 }
 
 export class RateLimitError extends OneDriveError {
-	constructor(
-		message: string,
-		retryAfter?: number
-	) {
+	constructor(message: string, retryAfter?: number) {
 		super(message, 'rate_limit', 429, retryAfter);
 		this.name = 'RateLimitError';
-	}
-}
-
-export class SyncError extends Error {
-	constructor(
-		message: string,
-		public path?: string,
-		public operation?: string
-	) {
-		super(message);
-		this.name = 'SyncError';
 	}
 }

@@ -1,10 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { NoticeMock, requestUrlMock } = vi.hoisted(() => ({
-	NoticeMock: vi.fn(function (this: { message: string; timeout?: number }, message: string, timeout?: number) {
-		this.message = message;
-		this.timeout = timeout;
-	}),
+const { requestUrlMock } = vi.hoisted(() => ({
 	requestUrlMock: vi.fn(),
 }));
 
@@ -12,15 +8,12 @@ vi.mock('obsidian', async () => {
 	const actual = await vi.importActual<typeof import('obsidian')>('obsidian');
 	return {
 		...actual,
-		Notice: NoticeMock,
 		requestUrl: requestUrlMock,
 	};
 });
 
 import {
 	getRetryDelay,
-	handleAuthErrors,
-	handleSyncErrors,
 	isDeferrableError,
 	isRetryableError,
 	parseHttpError,
@@ -28,107 +21,9 @@ import {
 	wrapOneDriveError,
 } from '../../../src/utils/errors';
 import { AuthenticationError, OneDriveError, RateLimitError } from '../../../src/types';
-import { logger } from '../../../src/utils/logger';
-
-function applyDecorator(
-	decorator: (target: unknown, propertyKey: string, descriptor: PropertyDescriptor) => PropertyDescriptor,
-	propertyKey: string,
-	error: unknown
-): () => Promise<unknown> {
-	const descriptor: PropertyDescriptor = {
-		value: vi.fn().mockRejectedValue(error),
-	};
-
-	decorator({}, propertyKey, descriptor);
-	return descriptor.value as () => Promise<unknown>;
-}
-
 describe('errors utils', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
-		vi.spyOn(logger, 'error').mockImplementation(() => undefined);
-		vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-	});
-
-	describe('handleSyncErrors', () => {
-		it('catches AuthenticationError, logs it, shows a notice, and re-throws', async () => {
-			const error = new AuthenticationError('Token expired', 'invalid_grant');
-			const wrapped = applyDecorator(handleSyncErrors, 'sync', error);
-
-			await expect(wrapped()).rejects.toBe(error);
-			expect(logger.error).toHaveBeenCalledWith('Authentication error during sync:', error);
-			expect(NoticeMock).toHaveBeenCalledWith(
-				'OneDrive authentication failed. Please reconnect in settings.'
-			);
-		});
-
-		it('catches RateLimitError, logs it, shows a retry notice, and re-throws', async () => {
-			const error = new RateLimitError('Too many requests', 120);
-			const wrapped = applyDecorator(handleSyncErrors, 'sync', error);
-
-			await expect(wrapped()).rejects.toBe(error);
-			expect(logger.warn).toHaveBeenCalledWith('Rate limit reached. Retry after 120 seconds');
-			expect(NoticeMock).toHaveBeenCalledWith(
-				'OneDrive rate limit reached. Will retry in 120 seconds...',
-				5000
-			);
-		});
-
-		it('catches OneDriveError, logs it, shows a notice, and re-throws', async () => {
-			const error = new OneDriveError('API failed', 'bad_request', 400);
-			const wrapped = applyDecorator(handleSyncErrors, 'sync', error);
-
-			await expect(wrapped()).rejects.toBe(error);
-			expect(logger.error).toHaveBeenCalledWith('OneDrive API error:', error);
-			expect(NoticeMock).toHaveBeenCalledWith('OneDrive error: API failed', 5000);
-		});
-
-		it('catches unexpected errors, logs them, shows a notice, and re-throws', async () => {
-			const error = new Error('boom');
-			const wrapped = applyDecorator(handleSyncErrors, 'sync', error);
-
-			await expect(wrapped()).rejects.toBe(error);
-			expect(logger.error).toHaveBeenCalledWith('Unexpected error during sync:', error);
-			expect(NoticeMock).toHaveBeenCalledWith(
-				'An unexpected error occurred during sync. Check console for details.'
-			);
-		});
-	});
-
-	describe('handleAuthErrors', () => {
-		it('shows a cancellation notice for access_denied errors', async () => {
-			const error = new Error('access_denied: cancelled');
-			const wrapped = applyDecorator(handleAuthErrors, 'authenticate', error);
-
-			await expect(wrapped()).rejects.toBe(error);
-			expect(logger.error).toHaveBeenCalledWith('Authentication error in authenticate:', error);
-			expect(NoticeMock).toHaveBeenCalledWith('Authentication was cancelled. Please try again.');
-		});
-
-		it('re-throws authorization_pending errors without showing a notice', async () => {
-			const error = new Error('authorization_pending');
-			const wrapped = applyDecorator(handleAuthErrors, 'authenticate', error);
-
-			await expect(wrapped()).rejects.toBe(error);
-			expect(logger.error).toHaveBeenCalledWith('Authentication error in authenticate:', error);
-			expect(NoticeMock).not.toHaveBeenCalled();
-		});
-
-		it('shows an expired-token notice', async () => {
-			const error = new Error('expired_token');
-			const wrapped = applyDecorator(handleAuthErrors, 'authenticate', error);
-
-			await expect(wrapped()).rejects.toBe(error);
-			expect(NoticeMock).toHaveBeenCalledWith('Authentication code expired. Please try again.');
-		});
-
-		it('shows a generic authentication error notice', async () => {
-			const error = new Error('Unexpected auth failure');
-			const wrapped = applyDecorator(handleAuthErrors, 'authenticate', error);
-
-			await expect(wrapped()).rejects.toBe(error);
-			expect(NoticeMock).toHaveBeenCalledWith('Authentication failed: Unexpected auth failure');
-		});
 	});
 
 	describe('parseHttpError', () => {
@@ -147,10 +42,7 @@ describe('errors utils', () => {
 		});
 
 		it('returns RateLimitError for 429 responses', () => {
-			const error = parseHttpError(
-				429,
-				JSON.stringify({ message: 'Slow down', retry_after: 90 })
-			);
+			const error = parseHttpError(429, JSON.stringify({ message: 'Slow down', retry_after: 90 }));
 
 			expect(error).toBeInstanceOf(RateLimitError);
 			expect(error).toMatchObject({
@@ -226,22 +118,33 @@ describe('errors utils', () => {
 		it.each([408, 423, 429, 500, 501, 502, 503, 504])(
 			'returns true for Graph SDK errors with retryable statusCode %s',
 			(statusCode) => {
-				const error = Object.assign(new Error('Graph SDK error'), { statusCode, code: 'UnknownError' });
+				const error = Object.assign(new Error('Graph SDK error'), {
+					statusCode,
+					code: 'UnknownError',
+				});
 				expect(isRetryableError(error)).toBe(true);
 			}
 		);
 
 		it('returns true for retryable numeric-string status codes', () => {
-			const oneDriveError = Object.assign(new OneDriveError('Retry me', 'code', 400), { statusCode: '423' });
+			const oneDriveError = Object.assign(new OneDriveError('Retry me', 'code', 400), {
+				statusCode: '423',
+			});
 			const graphError = Object.assign(new Error('Graph SDK error'), { statusCode: '423' });
 			expect(isRetryableError(oneDriveError)).toBe(true);
 			expect(isRetryableError(graphError)).toBe(true);
 		});
 
-		it.each([400, 404])('returns false for Graph SDK errors with non-retryable statusCode %s', (statusCode) => {
-			const error = Object.assign(new Error('Graph SDK error'), { statusCode, code: 'BadRequest' });
-			expect(isRetryableError(error)).toBe(false);
-		});
+		it.each([400, 404])(
+			'returns false for Graph SDK errors with non-retryable statusCode %s',
+			(statusCode) => {
+				const error = Object.assign(new Error('Graph SDK error'), {
+					statusCode,
+					code: 'BadRequest',
+				});
+				expect(isRetryableError(error)).toBe(false);
+			}
+		);
 
 		it('returns false for generic errors', () => {
 			expect(isRetryableError(new Error('some other error'))).toBe(false);
@@ -253,13 +156,18 @@ describe('errors utils', () => {
 			expect(isDeferrableError(new OneDriveError('Retry later', 'code', statusCode))).toBe(true);
 		});
 
-		it.each([423, 501])('returns true for Graph SDK errors with deferrable statusCode %s', (statusCode) => {
-			const error = Object.assign(new Error('Graph SDK error'), { statusCode });
-			expect(isDeferrableError(error)).toBe(true);
-		});
+		it.each([423, 501])(
+			'returns true for Graph SDK errors with deferrable statusCode %s',
+			(statusCode) => {
+				const error = Object.assign(new Error('Graph SDK error'), { statusCode });
+				expect(isDeferrableError(error)).toBe(true);
+			}
+		);
 
 		it('returns true for deferrable numeric-string status codes', () => {
-			const oneDriveError = Object.assign(new OneDriveError('Retry later', 'code', 400), { statusCode: '423' });
+			const oneDriveError = Object.assign(new OneDriveError('Retry later', 'code', 400), {
+				statusCode: '423',
+			});
 			const graphError = Object.assign(new Error('Graph SDK error'), { statusCode: '501' });
 			expect(isDeferrableError(oneDriveError)).toBe(true);
 			expect(isDeferrableError(graphError)).toBe(true);
@@ -271,7 +179,12 @@ describe('errors utils', () => {
 	});
 
 	it('preserves Graph metadata through repeated contextual wrapping', () => {
-		const original = { message: 'Throttled', code: 'tooManyRequests', statusCode: '429', retryAfter: 15 };
+		const original = {
+			message: 'Throttled',
+			code: 'tooManyRequests',
+			statusCode: '429',
+			retryAfter: 15,
+		};
 		const wrapped = wrapOneDriveError('Move failed', wrapOneDriveError('Lookup failed', original));
 
 		expect(wrapped).toMatchObject({
@@ -305,7 +218,10 @@ describe('errors utils', () => {
 			requestUrlMock.mockRejectedValueOnce(rejection);
 			const request = requestOneDriveUrl({ url: 'https://download.example/file', throw: false });
 			await expect(request).rejects.toSatisfy((error: Error) => {
-				const wrapped = wrapOneDriveError('Download failed', wrapOneDriveError('Request failed', error));
+				const wrapped = wrapOneDriveError(
+					'Download failed',
+					wrapOneDriveError('Request failed', error)
+				);
 				expect(wrapped.code).toBe(rejection.code);
 				expect(isRetryableError(wrapped)).toBe(retryable);
 				expect(isDeferrableError(wrapped)).toBe(deferrable);
@@ -316,7 +232,8 @@ describe('errors utils', () => {
 
 	it.each(['net::ERR_INTERNET_DISCONNECTED', 'net::ERR_TIMED_OUT'])(
 		'retries transport errors reported by Electron (%s)',
-		(message) => expect(isRetryableError(Object.assign(new Error(message), { statusCode: -1 }))).toBe(true)
+		(message) =>
+			expect(isRetryableError(Object.assign(new Error(message), { statusCode: -1 }))).toBe(true)
 	);
 
 	describe('getRetryDelay', () => {

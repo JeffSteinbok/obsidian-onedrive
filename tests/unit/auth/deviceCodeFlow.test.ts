@@ -44,7 +44,13 @@ describe('DeviceCodeFlowClient', () => {
 	it('polls the injected token endpoint and returns tokens on success', async () => {
 		const endpoints = resolveOAuthEndpoints('work-school', undefined);
 		mockRequestUrl.mockResolvedValue(
-			jsonResponse(200, { access_token: 'at', refresh_token: 'rt', expires_in: 3600, token_type: 'Bearer', scope: 'x' })
+			jsonResponse(200, {
+				access_token: 'at',
+				refresh_token: 'rt',
+				expires_in: 3600,
+				token_type: 'Bearer',
+				scope: 'x',
+			})
 		);
 
 		const client = new DeviceCodeFlowClient(endpoints, ['User.Read'], 'client-id');
@@ -52,7 +58,9 @@ describe('DeviceCodeFlowClient', () => {
 
 		expect(result.access_token).toBe('at');
 		expect(mockRequestUrl).toHaveBeenCalledWith(
-			expect.objectContaining({ url: 'https://login.microsoftonline.com/organizations/oauth2/v2.0/token' })
+			expect.objectContaining({
+				url: 'https://login.microsoftonline.com/organizations/oauth2/v2.0/token',
+			})
 		);
 	});
 
@@ -94,7 +102,8 @@ describe('DeviceCodeFlowClient', () => {
 		mockRequestUrl.mockResolvedValue(
 			jsonResponse(400, {
 				error: 'invalid_grant',
-				error_description: 'AADSTS50020: User account from identity provider does not exist in tenant.',
+				error_description:
+					'AADSTS50020: User account from identity provider does not exist in tenant.',
 			})
 		);
 
@@ -110,7 +119,13 @@ describe('DeviceCodeFlowClient', () => {
 		mockRequestUrl
 			.mockResolvedValueOnce(jsonResponse(400, { error: 'authorization_pending' }))
 			.mockResolvedValueOnce(
-				jsonResponse(200, { access_token: 'at', refresh_token: 'rt', expires_in: 3600, token_type: 'Bearer', scope: 'x' })
+				jsonResponse(200, {
+					access_token: 'at',
+					refresh_token: 'rt',
+					expires_in: 3600,
+					token_type: 'Bearer',
+					scope: 'x',
+				})
 			);
 
 		const client = new DeviceCodeFlowClient(endpoints, ['User.Read'], 'client-id');
@@ -123,9 +138,11 @@ describe('DeviceCodeFlowClient', () => {
 
 	it('cancels authentication while the device code request is outstanding', async () => {
 		let respond!: (response: ReturnType<typeof jsonResponse>) => void;
-		mockRequestUrl.mockReturnValueOnce(new Promise((resolve) => {
-			respond = resolve;
-		}));
+		mockRequestUrl.mockReturnValueOnce(
+			new Promise((resolve) => {
+				respond = resolve;
+			})
+		);
 		const client = new DeviceCodeFlowClient();
 		const onDeviceCode = vi.fn();
 		const auth = client.authenticate(onDeviceCode);
@@ -160,9 +177,11 @@ describe('DeviceCodeFlowClient', () => {
 
 	it('discards a successful response from a cancelled token request', async () => {
 		let respond!: (response: ReturnType<typeof jsonResponse>) => void;
-		mockRequestUrl.mockReturnValueOnce(new Promise((resolve) => {
-			respond = resolve;
-		}));
+		mockRequestUrl.mockReturnValueOnce(
+			new Promise((resolve) => {
+				respond = resolve;
+			})
+		);
 		const client = new DeviceCodeFlowClient();
 		const poll = client.pollForToken('dc', 5, 900);
 		client.cancelPolling();
@@ -175,7 +194,12 @@ describe('DeviceCodeFlowClient', () => {
 	it('refreshes a token using the injected token endpoint', async () => {
 		const endpoints = resolveOAuthEndpoints('personal', undefined);
 		mockRequestUrl.mockResolvedValue(
-			jsonResponse(200, { access_token: 'new-at', expires_in: 3600, token_type: 'Bearer', scope: 'x' })
+			jsonResponse(200, {
+				access_token: 'new-at',
+				expires_in: 3600,
+				token_type: 'Bearer',
+				scope: 'x',
+			})
 		);
 
 		const client = new DeviceCodeFlowClient(endpoints, ['User.Read'], 'client-id');
@@ -183,8 +207,74 @@ describe('DeviceCodeFlowClient', () => {
 
 		expect(result.access_token).toBe('new-at');
 		expect(mockRequestUrl).toHaveBeenCalledWith(
-			expect.objectContaining({ url: 'https://login.microsoftonline.com/consumers/oauth2/v2.0/token' })
+			expect.objectContaining({
+				url: 'https://login.microsoftonline.com/consumers/oauth2/v2.0/token',
+			})
 		);
+	});
+
+	it('honors slow_down before polling again', async () => {
+		const tokens = { access_token: 'at', expires_in: 3600 };
+		mockRequestUrl
+			.mockResolvedValueOnce(jsonResponse(400, { error: 'slow_down' }))
+			.mockResolvedValueOnce(jsonResponse(200, tokens));
+		const schedule = vi.spyOn(window, 'setTimeout').mockReturnValue(42);
+		try {
+			const poll = new DeviceCodeFlowClient().pollForToken('dc', 2, 60);
+			await Promise.resolve();
+
+			expect(mockRequestUrl).toHaveBeenCalledOnce();
+			expect(schedule).toHaveBeenCalledExactlyOnceWith(expect.any(Function), 7000);
+			const [nextPoll] = schedule.mock.calls[0];
+			if (typeof nextPoll !== 'function') throw new Error('Expected a scheduled poll');
+			nextPoll();
+			await expect(poll).resolves.toEqual(tokens);
+			expect(mockRequestUrl).toHaveBeenCalledTimes(2);
+		} finally {
+			schedule.mockRestore();
+		}
+	});
+
+	it('stops polling after five consecutive network failures', async () => {
+		mockRequestUrl.mockRejectedValue(new Error('offline'));
+		const onPending = vi.fn();
+
+		await expect(new DeviceCodeFlowClient().pollForToken('dc', 0, 60, onPending)).rejects.toThrow(
+			'Repeated network errors'
+		);
+		expect(mockRequestUrl).toHaveBeenCalledTimes(5);
+		expect(onPending).toHaveBeenCalledTimes(4);
+	});
+
+	it('stops polling after the device code has expired', async () => {
+		await expect(new DeviceCodeFlowClient().pollForToken('dc', 5, 0)).rejects.toThrow(
+			'Device code expired'
+		);
+		expect(mockRequestUrl).not.toHaveBeenCalled();
+	});
+
+	it('preserves OAuth error metadata from a rejected refresh', async () => {
+		mockRequestUrl.mockResolvedValue(
+			jsonResponse(400, {
+				error: 'invalid_grant',
+				error_description: 'Refresh token revoked',
+			})
+		);
+
+		await expect(new DeviceCodeFlowClient().refreshToken('old-rt')).rejects.toMatchObject({
+			code: 'invalid_grant',
+			statusCode: 400,
+			message: 'Refresh token revoked',
+		});
+	});
+
+	it('reports a transport failure during refresh', async () => {
+		mockRequestUrl.mockRejectedValue(new Error('connection lost'));
+
+		await expect(new DeviceCodeFlowClient().refreshToken('old-rt')).rejects.toMatchObject({
+			name: 'AuthenticationError',
+			message: 'Failed to refresh token: connection lost',
+		});
 	});
 
 	it('maps an Entra rejection from the device code request itself', async () => {
@@ -229,6 +319,8 @@ describe('DeviceCodeFlowClient', () => {
 		mockRequestUrl.mockResolvedValue(jsonResponse(400, { error: 'access_denied' }));
 
 		const client = new DeviceCodeFlowClient(endpoints, ['User.Read'], 'client-id');
-		await expect(client.pollForToken('device-code', 1, 60)).rejects.toBeInstanceOf(AuthenticationError);
+		await expect(client.pollForToken('device-code', 1, 60)).rejects.toBeInstanceOf(
+			AuthenticationError
+		);
 	});
 });

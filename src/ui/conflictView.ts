@@ -3,11 +3,12 @@
  * pending sync conflicts with git-style resolution actions and inline diffs.
  */
 
-import { ItemView, WorkspaceLeaf, setIcon } from 'obsidian';
+import { ItemView, Notice, WorkspaceLeaf, setIcon } from 'obsidian';
 import { ConflictEntry, ConflictResolution } from '../types';
 import { ConflictQueue } from '../sync/conflictQueue';
 import { diffLines } from 'diff';
 import { t } from '../i18n';
+import { logger } from '../utils/logger';
 
 export const CONFLICT_VIEW_TYPE = 'onedrive-conflict-view';
 
@@ -83,11 +84,9 @@ export class ConflictView extends ItemView {
 			cls: 'onedrive-sync-conflict-btn onedrive-sync-conflict-btn-current',
 		});
 		acceptAllCurrent.addEventListener('click', () => {
-			void (async () => {
-				await this.conflictQueue.resolveAll(ConflictResolution.ACCEPT_CURRENT, entries);
-				await this.onSaveSettings();
-				await this.renderView();
-			})();
+			void this.resolveConflicts(() =>
+				this.conflictQueue.resolveAll(ConflictResolution.ACCEPT_CURRENT, entries)
+			);
 		});
 
 		const acceptAllIncoming = bulkActions.createEl('button', {
@@ -95,11 +94,9 @@ export class ConflictView extends ItemView {
 			cls: 'onedrive-sync-conflict-btn onedrive-sync-conflict-btn-incoming',
 		});
 		acceptAllIncoming.addEventListener('click', () => {
-			void (async () => {
-				await this.conflictQueue.resolveAll(ConflictResolution.ACCEPT_INCOMING, entries);
-				await this.onSaveSettings();
-				await this.renderView();
-			})();
+			void this.resolveConflicts(() =>
+				this.conflictQueue.resolveAll(ConflictResolution.ACCEPT_INCOMING, entries)
+			);
 		});
 
 		// Conflict entries
@@ -161,11 +158,9 @@ export class ConflictView extends ItemView {
 			cls: 'onedrive-sync-conflict-btn onedrive-sync-conflict-btn-current',
 		});
 		acceptCurrent.addEventListener('click', () => {
-			void (async () => {
-				await this.conflictQueue.resolve(entry.id, ConflictResolution.ACCEPT_CURRENT, entry);
-				await this.onSaveSettings();
-				await this.renderView();
-			})();
+			void this.resolveConflicts(() =>
+				this.conflictQueue.resolve(entry.id, ConflictResolution.ACCEPT_CURRENT, entry)
+			);
 		});
 
 		const acceptIncoming = actions.createEl('button', {
@@ -173,11 +168,9 @@ export class ConflictView extends ItemView {
 			cls: 'onedrive-sync-conflict-btn onedrive-sync-conflict-btn-incoming',
 		});
 		acceptIncoming.addEventListener('click', () => {
-			void (async () => {
-				await this.conflictQueue.resolve(entry.id, ConflictResolution.ACCEPT_INCOMING, entry);
-				await this.onSaveSettings();
-				await this.renderView();
-			})();
+			void this.resolveConflicts(() =>
+				this.conflictQueue.resolve(entry.id, ConflictResolution.ACCEPT_INCOMING, entry)
+			);
 		});
 
 		const acceptBoth = actions.createEl('button', {
@@ -185,12 +178,21 @@ export class ConflictView extends ItemView {
 			cls: 'onedrive-sync-conflict-btn onedrive-sync-conflict-btn-both',
 		});
 		acceptBoth.addEventListener('click', () => {
-			void (async () => {
-				await this.conflictQueue.resolve(entry.id, ConflictResolution.ACCEPT_BOTH, entry);
-				await this.onSaveSettings();
-				await this.renderView();
-			})();
+			void this.resolveConflicts(() =>
+				this.conflictQueue.resolve(entry.id, ConflictResolution.ACCEPT_BOTH, entry)
+			);
 		});
+	}
+
+	private async resolveConflicts(resolve: () => Promise<void>): Promise<void> {
+		try {
+			await resolve();
+			await this.onSaveSettings();
+			await this.renderView();
+		} catch (error) {
+			logger.error('Failed to resolve sync conflicts:', error);
+			new Notice(t('conflictView.resolveError'));
+		}
 	}
 
 	/**

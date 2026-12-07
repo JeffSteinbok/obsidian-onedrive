@@ -39,7 +39,8 @@ export const en = {
 		tooltipLastSynced: 'OneDrive: Last synced at {{time}}',
 		tooltipReady: 'OneDrive: Ready to sync',
 		tooltipSyncing: 'OneDrive: Syncing files...',
-		tooltipError: 'OneDrive: Sync error occurred. Check console for details.',
+		tooltipError:
+			'OneDrive: Sync error. See the {{folder}} folder in your vault when logging is enabled.',
 		tooltipDisconnected: 'OneDrive: Not connected. Connect in settings.',
 		tooltipDefault: 'OneDrive',
 	},
@@ -63,6 +64,13 @@ export const en = {
 			reconnectRequiredIdentityChanged: 'Account settings changed. Please reconnect to OneDrive.',
 			accessModeSwitchedToFullAccess:
 				'App Folder mode is unavailable for work and school accounts. Access mode switched to Full Access.',
+			deviceCodeRequestFailed: 'Failed to request device code: {{message}}',
+			deviceCodeAuthenticationFailed: 'Authentication failed: {{message}}',
+			authorizationDeclined: 'User declined authorization',
+			deviceCodeExpired: 'Device code expired. Please try again.',
+			deviceCodeNetworkErrors:
+				'Repeated network errors during authentication. Please check your connection and try again.',
+			deviceCodeCancelled: 'Authentication cancelled',
 			entra: {
 				conditionalAccessBlocked:
 					"Your organization's policy blocks this sign-in method. Contact your administrator, or try a different device.",
@@ -79,7 +87,8 @@ export const en = {
 			engineNotInitialized: 'Sync engine not initialized. Please reconnect.',
 			initializing: 'Sync is still initializing. Please try again in a moment.',
 			alreadyInProgress: 'Sync already in progress',
-			resolveConflictsBeforeAccessModeChange: 'Resolve pending sync conflicts before changing access mode.',
+			resolveConflictsBeforeAccessModeChange:
+				'Resolve pending sync conflicts before changing access mode.',
 			failed: 'Sync failed: {{message}}',
 			folderSet: 'Sync folder set to: {{path}}',
 			folderSetShared: 'Sync folder set to: {{path}} (shared)',
@@ -99,7 +108,8 @@ export const en = {
 				'OneDrive sync: {{syncedCount}} {{fileLabel}} synced, {{conflictCount}} {{conflictLabel}} need resolution',
 			completedWithDeferred:
 				'OneDrive sync: {{syncedCount}} {{fileLabel}} synced; {{retryCount}} {{retryLabel}} will retry automatically ({{lockedCount}} locked/deferred)',
-			folderChangesFailed: 'OneDrive sync: {{count}} folder change(s) couldn\'t be applied on OneDrive. Enable debug logging for details.',
+			folderChangesFailed:
+				"OneDrive sync: {{count}} folder change(s) couldn't be applied on OneDrive. Enable debug logging for details.",
 			engineFailed: 'OneDrive sync failed: {{message}}',
 		},
 		reconcile: {
@@ -185,6 +195,7 @@ export const en = {
 		acceptIncoming: 'Accept Incoming Change',
 		acceptBoth: 'Accept Both Changes',
 		unchangedLines: '... {{count}} unchanged lines ...',
+		resolveError: 'Could not complete conflict resolution.',
 		diffLoadError: 'Could not load diff',
 	},
 	largeDeleteModal: {
@@ -205,6 +216,18 @@ export const en = {
 		remainingSample: '... and {{count}} more.',
 		remainingSamples: '... and {{count}} more.',
 	},
+	reconcileModal: {
+		fromCloud: 'Confirm reconcile from cloud',
+		toCloud: 'Confirm force upload to OneDrive',
+		deleteLocal: 'Delete from this vault ({{count}})',
+		deleteRemote: 'Delete from OneDrive ({{count}})',
+		download: 'Download to this vault ({{count}})',
+		upload: 'Upload to OneDrive ({{count}})',
+		replaceLocal: 'Replace in this vault ({{count}})',
+		replaceRemote: 'Replace on OneDrive ({{count}})',
+		cancel: 'Cancel',
+		proceed: 'Apply changes',
+	},
 	settings: {
 		auth: {
 			heading: 'Authentication',
@@ -215,7 +238,7 @@ export const en = {
 				workSchool: 'Work or school (any organization)',
 				tenant: 'Work or school (specific organization)',
 				tenantIdName: 'Tenant ID',
-				tenantIdDesc: "The Entra ID tenant (directory) ID to sign in against.",
+				tenantIdDesc: 'The Entra ID tenant (directory) ID to sign in against.',
 				tenantIdPlaceholder: 'e.g. 11111111-1111-1111-1111-111111111111',
 				appFolderUnavailable: 'App Folder mode is unavailable for work and school accounts.',
 				reconnectRequired: ' Changing this requires reconnecting.',
@@ -308,7 +331,7 @@ export const en = {
 			},
 			pluginData: {
 				name: 'Sync plugin data',
-				desc: 'Also sync each plugin\'s data.json settings file. OneDrive Sync\'s own data remains device-local. Warning: plugin data can be device-specific and may cause conflicts; enable only if you understand the plugin\'s sync behaviour.',
+				desc: "Also sync each plugin's data.json settings file. OneDrive Sync's own data remains device-local. Warning: plugin data can be device-specific and may cause conflicts; enable only if you understand the plugin's sync behaviour.",
 			},
 			cssSnippets: {
 				name: 'Sync CSS snippets',
@@ -322,13 +345,15 @@ export const en = {
 				name: 'Additional folders to sync',
 				desc: 'Advanced, this device only: hidden top-level folders (such as .claude) to sync, one per line. A device that does not list a folder neither uploads nor downloads it. Every file inside is checked on each sync, so keep these folders small or use .syncIgnore.',
 				placeholder: '.claude',
-				rejected: 'Ignored {{folders}}: only hidden top-level folders (starting with ".") other than the config folder can be added here.',
+				rejected:
+					'Ignored {{folders}}: only hidden top-level folders (starting with ".") other than the config folder can be added here.',
 			},
 			excludedFolders: {
 				name: 'Excluded folders',
 				desc: 'This device only. Enter one vault-relative folder per line. Each entry excludes that folder and everything under it. Existing files stay on this device and in OneDrive.',
 				placeholder: 'Attachments/PDFs',
-				rejected: 'Ignored {{folders}}. Use vault-relative folder paths without "." or ".." segments.',
+				rejected:
+					'Ignored {{folders}}. Use vault-relative folder paths without "." or ".." segments.',
 			},
 			status: {
 				name: 'Sync status',
@@ -374,12 +399,12 @@ export const en = {
 			},
 			reconcileFromCloud: {
 				name: 'Reconcile from cloud',
-				desc: 'Treat cloud as authoritative. Deletes local files that no longer exist in OneDrive and downloads anything missing. Use when Reset Sync Token has not cleared stale local files. Destructive — confirmation required for large deletes.',
+				desc: 'Treat cloud as authoritative. Deletes local files that no longer exist in OneDrive and downloads anything missing. Use when Reset Sync Token has not cleared stale local files. Planned changes require confirmation.',
 				button: 'Reconcile from cloud',
 			},
 			reconcileToCloud: {
 				name: 'Force upload local to cloud',
-				desc: 'Treat the local vault as authoritative. Uploads local files that differ from OneDrive and deletes remote files that no longer exist locally. Use to recover from cloud-side corruption or a bad sync. Destructive — confirmation required for large deletes.',
+				desc: 'Treat the local vault as authoritative. Uploads local files that differ from OneDrive and deletes remote files that no longer exist locally. Use to recover from cloud-side corruption or a bad sync. Planned changes require confirmation.',
 				button: 'Force upload local to cloud',
 			},
 			customClientId: {
@@ -395,31 +420,32 @@ export const en = {
 			},
 		},
 		experimental: {
-				heading: 'Experimental',
-				description: 'These settings may improve performance but are not fully tested. Use at your own risk.',
-				skipFolderChecks: {
-					name: 'Skip folder existence checks',
-					desc: 'Skip API calls to verify folders exist before uploading. OneDrive auto-creates parent folders, so this is usually safe and faster.',
-				},
-					maxConcurrentOperations: {
-						name: 'Max concurrent operations',
-						desc: 'Maximum number of parallel upload/download operations. Higher values may speed up large syncs but could hit rate limits.',
-						placeholder: '4',
-					},
-					useAtomicMoves: {
-						name: 'Use atomic moves',
-						desc: 'Use OneDrive\'s native move API for file renames/moves instead of delete + re-upload. More efficient and avoids duplicate files if sync state is lost.',
-					},
-					pullOnlyMode: {
-						name: 'Pull-only mode (read-only sync)',
-						desc: 'Only download remote changes from OneDrive. Local edits will not be uploaded. Useful for read-only vaults or backup recovery. When disabled, local changes will sync on the next cycle.',
-					},
+			heading: 'Experimental',
+			description:
+				'These settings may improve performance but are not fully tested. Use at your own risk.',
+			skipFolderChecks: {
+				name: 'Skip folder existence checks',
+				desc: 'Skip API calls to verify folders exist before uploading. OneDrive auto-creates parent folders, so this is usually safe and faster.',
+			},
+			maxConcurrentOperations: {
+				name: 'Max concurrent operations',
+				desc: 'Maximum number of parallel upload/download operations. Higher values may speed up large syncs but could hit rate limits.',
+				placeholder: '4',
+			},
+			useAtomicMoves: {
+				name: 'Use atomic moves',
+				desc: "Use OneDrive's native move API for file renames/moves instead of delete + re-upload. More efficient and avoids duplicate files if sync state is lost.",
+			},
+			pullOnlyMode: {
+				name: 'Pull-only mode (read-only sync)',
+				desc: 'Only download remote changes from OneDrive. Local edits will not be uploaded. Useful for read-only vaults or backup recovery. When disabled, local changes will sync on the next cycle.',
+			},
 		},
 	},
 } as const;
 
-export type LocaleStrings = {
-	[Key in keyof typeof en]: StringLeafs<(typeof en)[Key]>;
-};
+type EnglishStrings = StringLeafs<typeof en>;
+export type LocaleStrings = Omit<EnglishStrings, 'reconcileModal'> &
+	Partial<Pick<EnglishStrings, 'reconcileModal'>>;
 
 type StringLeafs<T> = T extends string ? string : { [Key in keyof T]: StringLeafs<T[Key]> };

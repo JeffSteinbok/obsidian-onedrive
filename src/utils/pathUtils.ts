@@ -20,11 +20,13 @@ export function isExternalFileUri(path: string): boolean {
  */
 export function isVaultRelativePath(path: string): boolean {
 	const normalized = normalizePath(path);
-	return normalized.length > 0 &&
+	return (
+		normalized.length > 0 &&
 		!normalized.startsWith('/') &&
 		!isExternalFileUri(normalized) &&
 		!/^[a-z]:/i.test(normalized) &&
-		!normalized.split('/').includes('..');
+		!normalized.split('/').includes('..')
+	);
 }
 
 /**
@@ -62,45 +64,6 @@ export function getFileExtension(path: string): string {
 	const fileName = getFileName(path);
 	const lastDot = fileName.lastIndexOf('.');
 	return lastDot >= 0 ? fileName.substring(lastDot) : '';
-}
-
-/**
- * Get filename without extension
- */
-export function getFileNameWithoutExtension(path: string): string {
-	const fileName = getFileName(path);
-	const lastDot = fileName.lastIndexOf('.');
-	return lastDot >= 0 ? fileName.substring(0, lastDot) : fileName;
-}
-
-/**
- * Check if path is absolute
- */
-export function isAbsolutePath(path: string): boolean {
-	return path.startsWith('/') || /^[a-zA-Z]:/.test(path); // Unix or Windows
-}
-
-/**
- * Sanitize filename to remove invalid characters
- */
-export function sanitizeFileName(name: string): string {
-	// Remove or replace characters that are invalid in Windows/OneDrive filenames
-	// eslint-disable-next-line no-control-regex -- Matching control characters that are invalid in Windows/OneDrive filenames
-	const invalidChars = /[<>:"|?*\x00-\x1F]/g;
-	const reserved = /^(con|prn|aux|nul|com\d|lpt\d)$/i;
-
-	let sanitized = name.replace(invalidChars, '_');
-
-	// Handle reserved names
-	if (reserved.test(sanitized)) {
-		sanitized = `_${sanitized}`;
-	}
-
-	// Remove leading/trailing dots and spaces (invalid in OneDrive)
-	sanitized = sanitized.replace(/^[.\s]+|[.\s]+$/g, '');
-
-	// Ensure not empty
-	return sanitized.length > 0 ? sanitized : 'unnamed';
 }
 
 /**
@@ -298,17 +261,20 @@ export async function getAllSyncableConfigPaths(
 	const syncSnippets = shouldSyncPath(`${configDir}/snippets`);
 	const syncBookmarks = shouldSyncPath(`${configDir}/bookmarks.json`);
 
-	const fixedPaths = getFixedSyncableConfigPaths(configDir, syncPlugins, syncAppSettings, syncBookmarks);
+	const fixedPaths = getFixedSyncableConfigPaths(
+		configDir,
+		syncPlugins,
+		syncAppSettings,
+		syncBookmarks
+	);
 	const pluginPaths = syncPlugins
 		? await getInstalledPluginSyncPaths(configDir, adapter, syncPluginData)
 		: [];
-	const snippetPaths = syncSnippets
-		? await getInstalledSnippetSyncPaths(configDir, adapter)
-		: [];
+	const snippetPaths = syncSnippets ? await getInstalledSnippetSyncPaths(configDir, adapter) : [];
 
-	const additionalPaths = (await getAdditionalFolderSyncPaths(additionalSyncFolders, adapter)).filter(
-		(p) => shouldSyncPath(p)
-	);
+	const additionalPaths = (
+		await getAdditionalFolderSyncPaths(additionalSyncFolders, adapter)
+	).filter((p) => shouldSyncPath(p));
 
 	const namedPaths = [...fixedPaths, ...pluginPaths];
 	const namedPathSet = new Set(namedPaths);
@@ -424,7 +390,9 @@ export function validateAdditionalSyncFolders(
 		if (typeof raw !== 'string') continue;
 		const trimmed = raw.trim();
 		if (!trimmed) continue;
-		const folder = normalizePath(trimmed).replace(/^(\.\/)+/, '').replace(/^\/+|\/+$/g, '');
+		const folder = normalizePath(trimmed)
+			.replace(/^(\.\/)+/, '')
+			.replace(/^\/+|\/+$/g, '');
 		if (!folder || folder === '.' || folder.split('/').some((seg) => seg === '..' || seg === '.')) {
 			result.rejected.push({ folder: trimmed, reason: 'invalid' });
 			continue;
@@ -452,7 +420,10 @@ export function validateExcludedSyncFolders(folders: unknown): AdditionalSyncFol
 		if (!trimmed) continue;
 		const path = normalizePath(trimmed);
 		const segments = path.split('/').filter(Boolean);
-		if (/^(?:\/|[a-z]:)/i.test(path) || segments.some((segment) => segment === '.' || segment === '..')) {
+		if (
+			/^(?:\/|[a-z]:)/i.test(path) ||
+			segments.some((segment) => segment === '.' || segment === '..')
+		) {
 			result.rejected.push({ folder: trimmed, reason: 'invalid' });
 			continue;
 		}
@@ -685,7 +656,10 @@ export function createConflictFileName(originalPath: string): string {
 }
 
 function stripConflictTimestamps(path: string): string {
-	return path.replace(/(?: \(conflict \d{4}-\d{2}-\d{2} \d{2}-\d{2}-\d{2}\))+(?=(?:\.[^./]*)?$)/, '');
+	return path.replace(
+		/(?: \(conflict \d{4}-\d{2}-\d{2} \d{2}-\d{2}-\d{2}\))+(?=(?:\.[^./]*)?$)/,
+		''
+	);
 }
 
 /**

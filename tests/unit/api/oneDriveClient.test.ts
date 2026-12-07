@@ -58,13 +58,17 @@ describe('OneDriveClient', () => {
 		client.setRemoteDrive('drive-123', itemId, 'Shared', relativePath);
 	}
 
-	it.each(['', 'Vaults/MyVault'])('rejects a shared drive with relative path "%s" in App Folder mode', (relativePath) => {
-		expect(() => client.setRemoteDrive('drive-123', 'item-456', 'Shared', relativePath))
-			.toThrow('Shared drives require Full Access mode');
-		expect(client.isSharedDrive()).toBe(false);
-		expect(client.buildEndpoint('')).toBe('/me/drive/special/approot');
-		expect(mockClient.api).not.toHaveBeenCalled();
-	});
+	it.each(['', 'Vaults/MyVault'])(
+		'rejects a shared drive with relative path "%s" in App Folder mode',
+		(relativePath) => {
+			expect(() => client.setRemoteDrive('drive-123', 'item-456', 'Shared', relativePath)).toThrow(
+				'Shared drives require Full Access mode'
+			);
+			expect(client.isSharedDrive()).toBe(false);
+			expect(client.buildEndpoint('')).toBe('/me/drive/special/approot');
+			expect(mockClient.api).not.toHaveBeenCalled();
+		}
+	);
 
 	describe('buildEndpoint', () => {
 		it('builds the app folder root endpoint without a suffix', () => {
@@ -77,30 +81,45 @@ describe('OneDriveClient', () => {
 
 		it('builds the app folder endpoint with a path', () => {
 			const encoded = encodePathForGraph('folder name/file#.md');
-			expect(client.buildEndpoint('folder name/file#.md')).toBe(`/me/drive/special/approot:/${encoded}`);
+			expect(client.buildEndpoint('folder name/file#.md')).toBe(
+				`/me/drive/special/approot:/${encoded}`
+			);
 		});
 
 		it('builds the app folder endpoint with a path and suffix', () => {
 			const encoded = encodePathForGraph('folder name/file#.md');
-			expect(client.buildEndpoint('folder name/file#.md', 'children')).toBe(`/me/drive/special/approot:/${encoded}:/children`);
+			expect(client.buildEndpoint('folder name/file#.md', 'children')).toBe(
+				`/me/drive/special/approot:/${encoded}:/children`
+			);
 		});
 
 		it('builds the full access root endpoint', () => {
-			const fullAccessClient = new OneDriveClient(mockAuthProvider as any, OneDriveAccessMode.FULL_ACCESS);
+			const fullAccessClient = new OneDriveClient(
+				mockAuthProvider as any,
+				OneDriveAccessMode.FULL_ACCESS
+			);
 			expect(fullAccessClient.buildEndpoint('')).toBe('/me/drive/root');
 		});
 
 		it('builds the full access endpoint with a path', () => {
-			const fullAccessClient = new OneDriveClient(mockAuthProvider as any, OneDriveAccessMode.FULL_ACCESS);
+			const fullAccessClient = new OneDriveClient(
+				mockAuthProvider as any,
+				OneDriveAccessMode.FULL_ACCESS
+			);
 			const encoded = encodePathForGraph('folder name/file#.md');
-			expect(fullAccessClient.buildEndpoint('folder name/file#.md')).toBe(`/me/drive/root:/${encoded}`);
+			expect(fullAccessClient.buildEndpoint('folder name/file#.md')).toBe(
+				`/me/drive/root:/${encoded}`
+			);
 		});
 
 		it('never emits an app-folder (approot) endpoint in Full Access mode — required for work/school accounts', () => {
 			// Work and school accounts are restricted to Full Access mode (Microsoft
 			// Graph does not offer Files.ReadWrite.AppFolder to them), so
 			// buildEndpoint() must never fall back to the approot shape here.
-			const fullAccessClient = new OneDriveClient(mockAuthProvider as any, OneDriveAccessMode.FULL_ACCESS);
+			const fullAccessClient = new OneDriveClient(
+				mockAuthProvider as any,
+				OneDriveAccessMode.FULL_ACCESS
+			);
 			const paths = ['', 'Notes', 'folder/sub folder/file#.md'];
 			const suffixes: (string | undefined)[] = [undefined, 'children', 'delta'];
 
@@ -118,19 +137,25 @@ describe('OneDriveClient', () => {
 
 		it('builds the shared drive root endpoint with a suffix', () => {
 			configureSharedDrive();
-			expect(client.buildEndpoint('', 'children')).toBe('/drives/drive-123/items/item-456/children');
+			expect(client.buildEndpoint('', 'children')).toBe(
+				'/drives/drive-123/items/item-456/children'
+			);
 		});
 
 		it('builds the shared drive endpoint with a path', () => {
 			configureSharedDrive();
 			const encoded = encodePathForGraph('folder name/file#.md');
-			expect(client.buildEndpoint('folder name/file#.md')).toBe(`/drives/drive-123/items/item-456:/${encoded}`);
+			expect(client.buildEndpoint('folder name/file#.md')).toBe(
+				`/drives/drive-123/items/item-456:/${encoded}`
+			);
 		});
 
 		it('builds the shared drive endpoint with a path and suffix', () => {
 			configureSharedDrive();
 			const encoded = encodePathForGraph('folder name/file#.md');
-			expect(client.buildEndpoint('folder name/file#.md', 'content')).toBe(`/drives/drive-123/items/item-456:/${encoded}:/content`);
+			expect(client.buildEndpoint('folder name/file#.md', 'content')).toBe(
+				`/drives/drive-123/items/item-456:/${encoded}:/content`
+			);
 		});
 
 		it('strips leading and trailing slashes from paths', () => {
@@ -142,26 +167,34 @@ describe('OneDriveClient', () => {
 		it('prepends relativePathInShared for shared drive endpoints', () => {
 			configureSharedDrive('item-456', 'Vaults/MyVault');
 			const encoded = encodePathForGraph('Vaults/MyVault/notes/test.md');
-			expect(client.buildEndpoint('notes/test.md')).toBe(`/drives/drive-123/items/item-456:/${encoded}`);
+			expect(client.buildEndpoint('notes/test.md')).toBe(
+				`/drives/drive-123/items/item-456:/${encoded}`
+			);
 		});
 
 		it('prepends relativePathInShared for shared drive root with suffix', () => {
 			configureSharedDrive('item-456', 'Vaults/MyVault');
 			const encoded = encodePathForGraph('Vaults/MyVault');
-			expect(client.buildEndpoint('', 'children')).toBe(`/drives/drive-123/items/item-456:/${encoded}:/children`);
+			expect(client.buildEndpoint('', 'children')).toBe(
+				`/drives/drive-123/items/item-456:/${encoded}:/children`
+			);
 		});
 
 		it('does not prepend relativePathInShared when it is empty', () => {
 			configureSharedDrive();
 			expect(client.buildEndpoint('')).toBe('/drives/drive-123/items/item-456');
 			const encoded = encodePathForGraph('notes/test.md');
-			expect(client.buildEndpoint('notes/test.md')).toBe(`/drives/drive-123/items/item-456:/${encoded}`);
+			expect(client.buildEndpoint('notes/test.md')).toBe(
+				`/drives/drive-123/items/item-456:/${encoded}`
+			);
 		});
 
 		it('prepends relativePathInShared with suffix for nested path', () => {
 			configureSharedDrive('item-456', 'Vaults/MyVault');
 			const encoded = encodePathForGraph('Vaults/MyVault/notes/test.md');
-			expect(client.buildEndpoint('notes/test.md', 'content')).toBe(`/drives/drive-123/items/item-456:/${encoded}:/content`);
+			expect(client.buildEndpoint('notes/test.md', 'content')).toBe(
+				`/drives/drive-123/items/item-456:/${encoded}:/content`
+			);
 		});
 	});
 
@@ -228,7 +261,9 @@ describe('OneDriveClient', () => {
 			mockApiGet.mockRejectedValue(new Error('missing'));
 
 			await expect(client.getItemByPath('folder/file.md')).rejects.toBeInstanceOf(OneDriveError);
-			await expect(client.getItemByPath('folder/file.md')).rejects.toThrow('Failed to get item: missing');
+			await expect(client.getItemByPath('folder/file.md')).rejects.toThrow(
+				'Failed to get item: missing'
+			);
 		});
 	});
 
@@ -245,18 +280,18 @@ describe('OneDriveClient', () => {
 	});
 
 	describe('listFoldersForPicker', () => {
-			const folderItem = { id: 'folder-1', name: 'Folder', folder: { childCount: 0 } };
-			const sharedFolderItem = {
-				id: 'folder-2',
+		const folderItem = { id: 'folder-1', name: 'Folder', folder: { childCount: 0 } };
+		const sharedFolderItem = {
+			id: 'folder-2',
+			name: 'Shared Folder',
+			remoteItem: {
+				id: 'remote-1',
 				name: 'Shared Folder',
-				remoteItem: {
-					id: 'remote-1',
-					name: 'Shared Folder',
-					folder: { childCount: 1 },
-					parentReference: { driveId: 'drive-123' },
-				},
-			};
-			const fileItem = { id: 'file-1', name: 'note.md', file: { mimeType: 'text/markdown' } };
+				folder: { childCount: 1 },
+				parentReference: { driveId: 'drive-123' },
+			},
+		};
+		const fileItem = { id: 'file-1', name: 'note.md', file: { mimeType: 'text/markdown' } };
 
 		it('uses the own-drive root endpoint at the root path', async () => {
 			mockApiGet.mockResolvedValue({ value: [folderItem] });
@@ -269,14 +304,18 @@ describe('OneDriveClient', () => {
 			const encoded = encodePathForGraph('Folder Name/Sub Folder');
 			mockApiGet.mockResolvedValue({ value: [folderItem] });
 
-			await expect(client.listFoldersForPicker('Folder Name/Sub Folder')).resolves.toEqual([folderItem]);
+			await expect(client.listFoldersForPicker('Folder Name/Sub Folder')).resolves.toEqual([
+				folderItem,
+			]);
 			expect(mockClient.api).toHaveBeenCalledWith(`/me/drive/root:/${encoded}:/children`);
 		});
 
 		it('uses the shared-drive root endpoint', async () => {
 			mockApiGet.mockResolvedValue({ value: [folderItem] });
 
-			await expect(client.listFoldersForPicker('', 'drive-123', 'item-456')).resolves.toEqual([folderItem]);
+			await expect(client.listFoldersForPicker('', 'drive-123', 'item-456')).resolves.toEqual([
+				folderItem,
+			]);
 			expect(mockClient.api).toHaveBeenCalledWith('/drives/drive-123/items/item-456/children');
 		});
 
@@ -284,8 +323,12 @@ describe('OneDriveClient', () => {
 			const encoded = encodePathForGraph('Folder Name/Sub Folder');
 			mockApiGet.mockResolvedValue({ value: [folderItem] });
 
-			await expect(client.listFoldersForPicker('', 'drive-123', 'item-456', 'Folder Name/Sub Folder')).resolves.toEqual([folderItem]);
-			expect(mockClient.api).toHaveBeenCalledWith(`/drives/drive-123/items/item-456:/${encoded}:/children`);
+			await expect(
+				client.listFoldersForPicker('', 'drive-123', 'item-456', 'Folder Name/Sub Folder')
+			).resolves.toEqual([folderItem]);
+			expect(mockClient.api).toHaveBeenCalledWith(
+				`/drives/drive-123/items/item-456:/${encoded}:/children`
+			);
 		});
 
 		it('filters results to folders and shared folder shortcuts', async () => {
@@ -314,11 +357,13 @@ describe('OneDriveClient', () => {
 
 		it('falls back to getItemByPath when the folder already exists', async () => {
 			const existingItem = { id: 'folder-1', name: 'New Folder' };
-			const getItemByPathSpy = vi.spyOn(client, 'getItemByPath').mockResolvedValue(existingItem as any);
+			const getItemByPathSpy = vi
+				.spyOn(client, 'getItemByPath')
+				.mockResolvedValue(existingItem as any);
 			mockApiGet.mockResolvedValue({ id: 'parent-id', name: 'parent' });
 			mockApiPost.mockRejectedValue(new Error('nameAlreadyExists'));
 
-			await expect(client.createFolder('parent','New Folder')).resolves.toBe(existingItem as any);
+			await expect(client.createFolder('parent', 'New Folder')).resolves.toBe(existingItem as any);
 			expect(getItemByPathSpy).toHaveBeenCalledWith('parent/New Folder');
 		});
 
@@ -347,7 +392,10 @@ describe('OneDriveClient', () => {
 		});
 
 		it('keeps the root children alias in full access mode', async () => {
-			const fullAccessClient = new OneDriveClient(mockAuthProvider as any, OneDriveAccessMode.FULL_ACCESS);
+			const fullAccessClient = new OneDriveClient(
+				mockAuthProvider as any,
+				OneDriveAccessMode.FULL_ACCESS
+			);
 			mockApiPost.mockResolvedValue({ id: 'folder-1', name: 'TaskForge' });
 
 			await fullAccessClient.createFolder('', 'TaskForge');
@@ -367,20 +415,28 @@ describe('OneDriveClient', () => {
 		});
 
 		it('sends the supplied version as If-Match and surfaces a precondition failure', async () => {
-			mockApiDelete.mockRejectedValueOnce(Object.assign(new Error('version changed'), { statusCode: 412 }));
+			mockApiDelete.mockRejectedValueOnce(
+				Object.assign(new Error('version changed'), { statusCode: 412 })
+			);
 
-			await expect(client.deleteItem('item-123', '"item-123,1"')).rejects.toMatchObject({ statusCode: 412 });
+			await expect(client.deleteItem('item-123', '"item-123,1"')).rejects.toMatchObject({
+				statusCode: 412,
+			});
 			expect(mockApiBuilder.header).toHaveBeenCalledExactlyOnceWith('If-Match', '"item-123,1"');
 			expect(mockApiDelete).toHaveBeenCalledTimes(1);
 		});
 
 		it('throws OneDriveError when deletion fails', async () => {
-			mockApiDelete.mockRejectedValue(Object.assign(new Error('forbidden'), { statusCode: 423, code: 'resourceLocked' }));
+			mockApiDelete.mockRejectedValue(
+				Object.assign(new Error('forbidden'), { statusCode: 423, code: 'resourceLocked' })
+			);
 
 			await expect(client.deleteItem('item-123')).rejects.toSatisfy(
 				(error: Error) => error instanceof OneDriveError && isDeferrableError(error)
 			);
-			await expect(client.deleteItem('item-123')).rejects.toThrow('Failed to delete item: forbidden');
+			await expect(client.deleteItem('item-123')).rejects.toThrow(
+				'Failed to delete item: forbidden'
+			);
 		});
 	});
 
@@ -411,7 +467,9 @@ describe('OneDriveClient', () => {
 			mockApiGet.mockResolvedValue({ id: 'item-123', name: 'file.md' });
 
 			await expect(client.downloadFile('item-123')).rejects.toBeInstanceOf(OneDriveError);
-			await expect(client.downloadFile('item-123')).rejects.toThrow('Failed to download file: No download URL available');
+			await expect(client.downloadFile('item-123')).rejects.toThrow(
+				'Failed to download file: No download URL available'
+			);
 		});
 
 		it('throws OneDriveError when the binary fetch fails', async () => {
@@ -423,7 +481,9 @@ describe('OneDriveClient', () => {
 			mockRequestUrl.mockResolvedValue({ status: 500, text: 'Server Error' });
 
 			await expect(client.downloadFile('item-123')).rejects.toBeInstanceOf(OneDriveError);
-			await expect(client.downloadFile('item-123')).rejects.toThrow('Failed to download file: HTTP 500: Server Error');
+			await expect(client.downloadFile('item-123')).rejects.toThrow(
+				'Failed to download file: HTTP 500: Server Error'
+			);
 		});
 
 		it.each([false, true])('retries transport and HTTP failures (ranged: %s)', async (ranged) => {
@@ -437,8 +497,9 @@ describe('OneDriveClient', () => {
 				.mockRejectedValueOnce(new Error('Connection reset'))
 				.mockResolvedValueOnce({ status: 503, text: 'Unavailable' })
 				.mockResolvedValueOnce({ status: 200, arrayBuffer: buffer });
-			const { retryWithBackoff: retry } =
-				await vi.importActual<typeof import('../../../src/utils/retry')>('../../../src/utils/retry');
+			const { retryWithBackoff: retry } = await vi.importActual<
+				typeof import('../../../src/utils/retry')
+			>('../../../src/utils/retry');
 
 			await vi.mocked(retryWithBackoff).withImplementation(
 				(fn) => retry(fn, { initialDelay: 1 }),
@@ -474,12 +535,14 @@ describe('OneDriveClient', () => {
 				new Uint8Array(chunkSize).fill(2),
 				new Uint8Array(10).fill(3),
 			];
-			mockRequestUrl.mockImplementation(async ({ headers }: { headers?: Record<string, string> }) => {
-				const range = headers?.Range;
-				const start = Number(range?.split('=')[1].split('-')[0]);
-				const index = start / chunkSize;
-				return { status: 206, text: '', arrayBuffer: chunks[index].buffer };
-			});
+			mockRequestUrl.mockImplementation(
+				async ({ headers }: { headers?: Record<string, string> }) => {
+					const range = headers?.Range;
+					const start = Number(range?.split('=')[1].split('-')[0]);
+					const index = start / chunkSize;
+					return { status: 206, text: '', arrayBuffer: chunks[index].buffer };
+				}
+			);
 
 			const result = await client.downloadFile('item-123');
 
@@ -528,7 +591,9 @@ describe('OneDriveClient', () => {
 			mockRequestUrl.mockResolvedValue({ status: 500, text: 'Server Error' });
 
 			await expect(client.downloadFile('item-123')).rejects.toBeInstanceOf(OneDriveError);
-			await expect(client.downloadFile('item-123')).rejects.toThrow('Failed to download file: HTTP 500: Server Error');
+			await expect(client.downloadFile('item-123')).rejects.toThrow(
+				'Failed to download file: HTTP 500: Server Error'
+			);
 		});
 	});
 
@@ -545,11 +610,14 @@ describe('OneDriveClient', () => {
 			await expect(client.itemExists('file.md')).resolves.toBe(false);
 		});
 
-		it.each([401, 429, 503, undefined])('propagates lookup failure with status %s', async (statusCode) => {
-			mockApiGet.mockRejectedValue({ statusCode, message: 'Lookup failed' });
+		it.each([401, 429, 503, undefined])(
+			'propagates lookup failure with status %s',
+			async (statusCode) => {
+				mockApiGet.mockRejectedValue({ statusCode, message: 'Lookup failed' });
 
-			await expect(client.itemExists('file.md')).rejects.toMatchObject({ statusCode });
-		});
+				await expect(client.itemExists('file.md')).rejects.toMatchObject({ statusCode });
+			}
+		);
 	});
 
 	describe('getDelta', () => {
@@ -582,11 +650,16 @@ describe('OneDriveClient', () => {
 		});
 
 		it('uses a full-access remote path delta endpoint on the first call', async () => {
-			const fullAccessClient = new OneDriveClient(mockAuthProvider as any, OneDriveAccessMode.FULL_ACCESS);
+			const fullAccessClient = new OneDriveClient(
+				mockAuthProvider as any,
+				OneDriveAccessMode.FULL_ACCESS
+			);
 			const encoded = encodePathForGraph('Folder Name/Sub Folder');
 			mockApiGet.mockResolvedValue({ value: [item1], '@odata.deltaLink': 'delta-1' });
 
-			await expect(fullAccessClient.getDelta(undefined, '/Folder Name/Sub Folder')).resolves.toEqual({ items: [item1], deltaLink: 'delta-1' });
+			await expect(
+				fullAccessClient.getDelta(undefined, '/Folder Name/Sub Folder')
+			).resolves.toEqual({ items: [item1], deltaLink: 'delta-1' });
 			expect(mockClient.api).toHaveBeenCalledWith(`/me/drive/root:/${encoded}:/delta`);
 		});
 
@@ -601,7 +674,10 @@ describe('OneDriveClient', () => {
 		it('uses the provided delta link directly', async () => {
 			mockApiGet.mockResolvedValue({ value: [item1], '@odata.deltaLink': 'delta-1' });
 
-			await expect(client.getDelta('https://delta.example/token')).resolves.toEqual({ items: [item1], deltaLink: 'delta-1' });
+			await expect(client.getDelta('https://delta.example/token')).resolves.toEqual({
+				items: [item1],
+				deltaLink: 'delta-1',
+			});
 			expect(mockClient.api).toHaveBeenCalledWith('https://delta.example/token');
 		});
 
@@ -610,26 +686,40 @@ describe('OneDriveClient', () => {
 				.mockResolvedValueOnce({ value: [item1], '@odata.nextLink': 'next-url' })
 				.mockResolvedValueOnce({ value: [item2], '@odata.deltaLink': 'new-delta' });
 
-			await expect(client.getDelta()).resolves.toEqual({ items: [item1, item2], deltaLink: 'new-delta' });
+			await expect(client.getDelta()).resolves.toEqual({
+				items: [item1, item2],
+				deltaLink: 'new-delta',
+			});
 			expect(mockClient.api).toHaveBeenNthCalledWith(1, '/me/drive/special/approot/delta');
 			expect(mockClient.api).toHaveBeenNthCalledWith(2, 'next-url');
 		});
 
-		it.each([new Error('resyncRequired'), { statusCode: 410 }])('retries without the delta link when the token requires resync (%j)', async (error) => {
-			mockApiGet
-				.mockRejectedValueOnce(error)
-				.mockResolvedValueOnce({ value: [item1], '@odata.deltaLink': 'fresh-delta' });
+		it.each([new Error('resyncRequired'), { statusCode: 410 }])(
+			'retries without the delta link when the token requires resync (%j)',
+			async (error) => {
+				mockApiGet
+					.mockRejectedValueOnce(error)
+					.mockResolvedValueOnce({ value: [item1], '@odata.deltaLink': 'fresh-delta' });
 
-			await expect(client.getDelta('https://delta.example/token')).resolves.toEqual({ items: [item1], deltaLink: 'fresh-delta', resynced: true });
-			expect(mockClient.api).toHaveBeenNthCalledWith(1, 'https://delta.example/token');
-			expect(mockClient.api).toHaveBeenNthCalledWith(2, '/me/drive/special/approot/delta');
-		});
+				await expect(client.getDelta('https://delta.example/token')).resolves.toEqual({
+					items: [item1],
+					deltaLink: 'fresh-delta',
+					resynced: true,
+				});
+				expect(mockClient.api).toHaveBeenNthCalledWith(1, 'https://delta.example/token');
+				expect(mockClient.api).toHaveBeenNthCalledWith(2, '/me/drive/special/approot/delta');
+			}
+		);
 
 		it('throws OneDriveError for other delta errors', async () => {
 			mockApiGet.mockRejectedValue(new Error('network down'));
 
-			await expect(client.getDelta('https://delta.example/token')).rejects.toBeInstanceOf(OneDriveError);
-			await expect(client.getDelta('https://delta.example/token')).rejects.toThrow('Failed to get delta: network down');
+			await expect(client.getDelta('https://delta.example/token')).rejects.toBeInstanceOf(
+				OneDriveError
+			);
+			await expect(client.getDelta('https://delta.example/token')).rejects.toThrow(
+				'Failed to get delta: network down'
+			);
 		});
 
 		// Shared drive with vault nested inside the shared folder
@@ -639,7 +729,9 @@ describe('OneDriveClient', () => {
 
 			await client.getDelta();
 			const encoded = encodePathForGraph('Vaults/MyVault');
-			expect(mockClient.api).toHaveBeenCalledWith(`/drives/drive-123/items/item-456:/${encoded}:/delta`);
+			expect(mockClient.api).toHaveBeenCalledWith(
+				`/drives/drive-123/items/item-456:/${encoded}:/delta`
+			);
 		});
 
 		it('prepends relativePathInShared to subPath for shared-drive delta', async () => {
@@ -648,7 +740,9 @@ describe('OneDriveClient', () => {
 
 			await client.getDelta(undefined, '', '.obsidian');
 			const encoded = encodePathForGraph('Vaults/MyVault/.obsidian');
-			expect(mockClient.api).toHaveBeenCalledWith(`/drives/drive-123/items/item-456:/${encoded}:/delta`);
+			expect(mockClient.api).toHaveBeenCalledWith(
+				`/drives/drive-123/items/item-456:/${encoded}:/delta`
+			);
 		});
 
 		it('uses subPath alone for shared-drive delta when relativePathInShared is empty', async () => {
@@ -657,12 +751,17 @@ describe('OneDriveClient', () => {
 
 			await client.getDelta(undefined, '', '.obsidian');
 			const encoded = encodePathForGraph('.obsidian');
-			expect(mockClient.api).toHaveBeenCalledWith(`/drives/drive-123/items/item-456:/${encoded}:/delta`);
+			expect(mockClient.api).toHaveBeenCalledWith(
+				`/drives/drive-123/items/item-456:/${encoded}:/delta`
+			);
 		});
 
 		it('treats GraphError 404 on subPath as empty when no deltaLink (first sync)', async () => {
 			// Graph SDK throws GraphError with statusCode/code properties, not OneDriveError
-			const graphError = new Error('The resource could not be found.') as unknown as Record<string, unknown>;
+			const graphError = new Error('The resource could not be found.') as unknown as Record<
+				string,
+				unknown
+			>;
 			graphError.statusCode = 404;
 			graphError.code = 'itemNotFound';
 			mockApiGet.mockRejectedValueOnce(graphError);
@@ -742,15 +841,21 @@ describe('OneDriveClient', () => {
 				},
 			});
 
-			await expect(client.resolveSharedFolderPath('drive-123', 'item-456')).resolves.toBe('/Documents/Projects/Shared Folder');
+			await expect(client.resolveSharedFolderPath('drive-123', 'item-456')).resolves.toBe(
+				'/Documents/Projects/Shared Folder'
+			);
 			expect(mockClient.api).toHaveBeenCalledWith('/drives/drive-123/items/item-456');
 		});
 
 		it('throws OneDriveError when resolving the shared folder path fails', async () => {
 			mockApiGet.mockRejectedValue(new Error('not found'));
 
-			await expect(client.resolveSharedFolderPath('drive-123', 'item-456')).rejects.toBeInstanceOf(OneDriveError);
-			await expect(client.resolveSharedFolderPath('drive-123', 'item-456')).rejects.toThrow('Failed to resolve shared folder: not found');
+			await expect(client.resolveSharedFolderPath('drive-123', 'item-456')).rejects.toBeInstanceOf(
+				OneDriveError
+			);
+			await expect(client.resolveSharedFolderPath('drive-123', 'item-456')).rejects.toThrow(
+				'Failed to resolve shared folder: not found'
+			);
 		});
 	});
 
@@ -809,14 +914,18 @@ describe('OneDriveClient', () => {
 
 			const result = await client.listAppFoldersForPicker('Vault1');
 			expect(result).toEqual([folder]);
-			expect(mockClient.api).toHaveBeenCalledWith(`/me/drive/special/approot:/${encodePathForGraph('Vault1')}:/children`);
+			expect(mockClient.api).toHaveBeenCalledWith(
+				`/me/drive/special/approot:/${encodePathForGraph('Vault1')}:/children`
+			);
 		});
 
 		it('throws OneDriveError when the API call fails', async () => {
 			mockApiGet.mockRejectedValue(new Error('forbidden'));
 
 			await expect(client.listAppFoldersForPicker()).rejects.toBeInstanceOf(OneDriveError);
-			await expect(client.listAppFoldersForPicker()).rejects.toThrow('Failed to list folders: forbidden');
+			await expect(client.listAppFoldersForPicker()).rejects.toThrow(
+				'Failed to list folders: forbidden'
+			);
 		});
 	});
 
@@ -881,7 +990,9 @@ describe('OneDriveClient', () => {
 
 		it('throws OneDriveError for empty path', async () => {
 			await expect(client.moveItem('item-1', '')).rejects.toBeInstanceOf(OneDriveError);
-			await expect(client.moveItem('item-1', '')).rejects.toThrow('Invalid move destination: empty path');
+			await expect(client.moveItem('item-1', '')).rejects.toThrow(
+				'Invalid move destination: empty path'
+			);
 		});
 
 		it('throws OneDriveError when the move fails', async () => {

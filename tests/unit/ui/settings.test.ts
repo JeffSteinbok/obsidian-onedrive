@@ -4,6 +4,7 @@ vi.mock('obsidian', async (importOriginal) => ({
 	requireApiVersion: () => true,
 }));
 
+import type { Setting } from 'obsidian';
 import { describe, it, expect, vi } from 'vitest';
 import { OneDriveSettingTab } from '../../../src/ui/settings';
 import { DEFAULT_SETTINGS, OneDriveAccessMode, type PluginSettings } from '../../../src/types';
@@ -14,6 +15,8 @@ type Definition = {
 	heading?: string;
 	name?: string;
 	visible?: () => boolean;
+	control?: { disabled?: () => boolean };
+	render?: (setting: Setting) => void;
 	items?: Definition[];
 };
 
@@ -21,6 +24,7 @@ const createTab = (settings: Partial<PluginSettings>, connected: boolean) => {
 	const plugin = {
 		settings: { ...DEFAULT_SETTINGS, ...settings },
 		isConnected: () => connected,
+		saveSettings: vi.fn().mockResolvedValue(undefined),
 		loadConnectedUser: vi.fn().mockResolvedValue(false),
 	};
 	const app = { vault: { configDir: '.obsidian' } };
@@ -45,8 +49,13 @@ describe('OneDriveSettingTab connection state (#208)', () => {
 			true
 		);
 
-		const group = findGroup(tab.getSettingDefinitions() as Definition[], t('settings.syncFolder.heading'));
-		const subfolder = group.items?.find((item) => item.name === t('settings.syncFolder.vaultSubfolder'));
+		const group = findGroup(
+			tab.getSettingDefinitions() as Definition[],
+			t('settings.syncFolder.heading')
+		);
+		const subfolder = group.items?.find(
+			(item) => item.name === t('settings.syncFolder.vaultSubfolder')
+		);
 
 		expect(isVisible(group)).toBe(true);
 		expect(subfolder && isVisible(subfolder)).toBe(true);
@@ -58,7 +67,10 @@ describe('OneDriveSettingTab connection state (#208)', () => {
 			false
 		);
 
-		const group = findGroup(tab.getSettingDefinitions() as Definition[], t('settings.syncFolder.heading'));
+		const group = findGroup(
+			tab.getSettingDefinitions() as Definition[],
+			t('settings.syncFolder.heading')
+		);
 
 		expect(isVisible(group)).toBe(false);
 	});
@@ -91,6 +103,122 @@ describe('OneDriveSettingTab connection state (#208)', () => {
 			false
 		);
 
-		expect((tab as any).connectionStatusDesc()).toBe(t('settings.auth.connectionStatus.notConnected'));
+		expect((tab as any).connectionStatusDesc()).toBe(
+			t('settings.auth.connectionStatus.notConnected')
+		);
+	});
+});
+
+describe('OneDriveSettingTab automatic sync interval', () => {
+	it('updates the description and saves when the slider changes or is reset', async () => {
+		const tab = createTab({ syncInterval: 15 }, true);
+		const group = findGroup(
+			tab.getSettingDefinitions() as Definition[],
+			t('settings.sync.heading')
+		);
+		const interval = group.items?.find(
+			(item) => item.name === t('settings.sync.automaticInterval.name')
+		);
+		const slider = {
+			setLimits: vi.fn().mockReturnThis(),
+			setValue: vi.fn().mockReturnThis(),
+			onChange: vi.fn<(callback: (value: number) => Promise<void>) => void>(),
+		};
+		const resetButton = {
+			setIcon: vi.fn().mockReturnThis(),
+			setTooltip: vi.fn().mockReturnThis(),
+			onClick: vi.fn<(callback: () => Promise<void>) => void>(),
+		};
+		const setting = {
+			setName: vi.fn().mockReturnThis(),
+			setDesc: vi.fn().mockReturnThis(),
+			addSlider(render: (control: typeof slider) => void) {
+				render(slider);
+				return this;
+			},
+			addExtraButton(render: (control: typeof resetButton) => void) {
+				render(resetButton);
+				return this;
+			},
+		};
+		interval?.render?.(setting as unknown as Setting);
+
+		expect(slider.setValue).toHaveBeenCalledWith(15);
+		expect(setting.setDesc).toHaveBeenLastCalledWith(
+			expect.stringContaining(t('settings.sync.automaticInterval.currentValue', { minutes: 15 }))
+		);
+		const change = slider.onChange.mock.calls[0][0];
+		await change(30);
+		expect(tab.plugin.settings.syncInterval).toBe(30);
+		expect(setting.setDesc).toHaveBeenLastCalledWith(
+			expect.stringContaining(t('settings.sync.automaticInterval.currentValue', { minutes: 30 }))
+		);
+		await change(0);
+		expect(tab.plugin.settings.syncInterval).toBe(0);
+		expect(setting.setDesc).toHaveBeenLastCalledWith(
+			expect.stringContaining(t('settings.sync.automaticInterval.currentDisabled'))
+		);
+		expect(tab.plugin.saveSettings).toHaveBeenCalledTimes(2);
+
+		const update = vi.fn();
+		Object.assign(tab, { update });
+		await resetButton.onClick.mock.calls[0][0]();
+		expect(tab.plugin.settings.syncInterval).toBe(DEFAULT_SETTINGS.syncInterval);
+		expect(tab.plugin.saveSettings).toHaveBeenCalledTimes(3);
+		expect(update).toHaveBeenCalledOnce();
+	});
+});
+
+describe('OneDriveSettingTab sync controls', () => {
+	it.each([
+		['fileChangeSyncDelay', '10', 10],
+		['startupSyncDelay', '0', 0],
+	] as const)(
+		'persists %s as a number and ignores an invalid value',
+		async (key, selected, expected) => {
+			const tab = createTab({}, true);
+			await tab.setControlValue(key, selected);
+			expect(tab.plugin.settings[key]).toBe(expected);
+			expect(tab.getControlValue(key)).toBe(selected);
+
+			await tab.setControlValue(key, 'invalid');
+			expect(tab.plugin.settings[key]).toBe(expected);
+			expect(tab.plugin.saveSettings).toHaveBeenCalledOnce();
+		}
+	);
+
+	it('hides the file-change delay when file-change sync is turned off', async () => {
+		const tab = createTab({ syncOnFileChange: true }, true);
+		const update = vi.fn();
+		Object.assign(tab, { update });
+		const group = findGroup(
+			tab.getSettingDefinitions() as Definition[],
+			t('settings.sync.heading')
+		);
+		const delay = group.items?.find(
+			(item) => item.name === t('settings.sync.fileChangeSyncDelay.name')
+		);
+		expect(delay?.visible?.()).toBe(true);
+
+		await tab.setControlValue('syncOnFileChange', false);
+
+		expect(tab.getControlValue('syncOnFileChange')).toBe(false);
+		expect(delay?.visible?.()).toBe(false);
+		expect(tab.plugin.saveSettings).toHaveBeenCalledOnce();
+		expect(update).toHaveBeenCalledOnce();
+	});
+
+	it('disables plugin data sync until plugin manifest sync is enabled', () => {
+		const tab = createTab({ syncPluginManifests: false }, true);
+		const group = findGroup(
+			tab.getSettingDefinitions() as Definition[],
+			t('settings.sync.heading')
+		);
+		const data = group.items?.find((item) => item.name === t('settings.sync.pluginData.name'));
+		expect(data?.control?.disabled?.()).toBe(true);
+
+		tab.plugin.settings.syncPluginManifests = true;
+
+		expect(data?.control?.disabled?.()).toBe(false);
 	});
 });

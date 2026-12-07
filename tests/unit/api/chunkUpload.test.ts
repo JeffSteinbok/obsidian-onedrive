@@ -33,10 +33,7 @@ describe('Chunk Upload', () => {
 			const targetSize = Math.floor(fileSize / SYNC_CONFIG.TARGET_CHUNKS_PER_FILE);
 			const aligned =
 				Math.ceil(targetSize / SYNC_CONFIG.MIN_CHUNK_SIZE) * SYNC_CONFIG.MIN_CHUNK_SIZE;
-			return Math.min(
-				Math.max(aligned, SYNC_CONFIG.MIN_CHUNK_SIZE),
-				SYNC_CONFIG.MAX_CHUNK_SIZE
-			);
+			return Math.min(Math.max(aligned, SYNC_CONFIG.MIN_CHUNK_SIZE), SYNC_CONFIG.MAX_CHUNK_SIZE);
 		};
 
 		it('should use minimum chunk size for very small files', () => {
@@ -142,14 +139,17 @@ describe('Chunk Upload', () => {
 			it('sends the expected eTag on a small upload and preserves a 412', async () => {
 				vi.mocked(requestUrl).mockResolvedValue({ status: 412, json: {} } as never);
 
-				await expect(uploader.uploadFile('test.txt', new ArrayBuffer(10), undefined, '"v1"', 'remote-id'))
-					.rejects.toMatchObject({ statusCode: 412 });
+				await expect(
+					uploader.uploadFile('test.txt', new ArrayBuffer(10), undefined, '"v1"', 'remote-id')
+				).rejects.toMatchObject({ statusCode: 412 });
 
-				expect(requestUrl).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-					method: 'PUT',
-					url: expect.stringContaining('/drives/shared/items/remote-id/content'),
-					headers: expect.objectContaining({ 'If-Match': '"v1"' }),
-				}));
+				expect(requestUrl).toHaveBeenCalledExactlyOnceWith(
+					expect.objectContaining({
+						method: 'PUT',
+						url: expect.stringContaining('/drives/shared/items/remote-id/content'),
+						headers: expect.objectContaining({ 'If-Match': '"v1"' }),
+					})
+				);
 			});
 
 			it('requests create-only behavior for a small upload without a known version', async () => {
@@ -157,40 +157,55 @@ describe('Chunk Upload', () => {
 
 				await uploader.uploadFile('test.txt', new ArrayBuffer(10), undefined, null);
 
-				expect(requestUrl).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-					url: expect.stringContaining('?@microsoft.graph.conflictBehavior=fail'),
-					headers: expect.objectContaining({ 'If-None-Match': '*' }),
-				}));
+				expect(requestUrl).toHaveBeenCalledExactlyOnceWith(
+					expect.objectContaining({
+						url: expect.stringContaining('?@microsoft.graph.conflictBehavior=fail'),
+						headers: expect.objectContaining({ 'If-None-Match': '*' }),
+					})
+				);
 			});
 
 			it.each([
 				{ etag: '"v1"', header: 'If-Match', value: '"v1"', behavior: 'replace' },
 				{ etag: null, header: 'If-None-Match', value: '*', behavior: 'fail' },
-			])('applies $header before starting a chunked upload', async ({ etag, header, value, behavior }) => {
-				const request = {
-					header: vi.fn(),
-					post: vi.fn().mockRejectedValue({ statusCode: 412 }),
-				};
-				const api = vi.fn().mockReturnValue(request);
-				mockClient.getClient.mockReturnValue({ api });
+			])(
+				'applies $header before starting a chunked upload',
+				async ({ etag, header, value, behavior }) => {
+					const request = {
+						header: vi.fn(),
+						post: vi.fn().mockRejectedValue({ statusCode: 412 }),
+					};
+					const api = vi.fn().mockReturnValue(request);
+					mockClient.getClient.mockReturnValue({ api });
 
-				await expect(uploader.uploadFile(
-					'test.txt', new ArrayBuffer(SYNC_CONFIG.SMALL_FILE_THRESHOLD), undefined, etag, etag ? 'remote-id' : undefined
-				))
-					.rejects.toMatchObject({ statusCode: 412 });
+					await expect(
+						uploader.uploadFile(
+							'test.txt',
+							new ArrayBuffer(SYNC_CONFIG.SMALL_FILE_THRESHOLD),
+							undefined,
+							etag,
+							etag ? 'remote-id' : undefined
+						)
+					).rejects.toMatchObject({ statusCode: 412 });
 
-				if (etag) {
-					expect(mockClient.getItemEndpoint).toHaveBeenCalledWith('remote-id');
-					expect(api).toHaveBeenCalledExactlyOnceWith('/drives/shared/items/remote-id/createUploadSession');
-				} else {
-					expect(mockClient.buildEndpoint).toHaveBeenCalledWith('test.txt', 'createUploadSession');
+					if (etag) {
+						expect(mockClient.getItemEndpoint).toHaveBeenCalledWith('remote-id');
+						expect(api).toHaveBeenCalledExactlyOnceWith(
+							'/drives/shared/items/remote-id/createUploadSession'
+						);
+					} else {
+						expect(mockClient.buildEndpoint).toHaveBeenCalledWith(
+							'test.txt',
+							'createUploadSession'
+						);
+					}
+					expect(request.header).toHaveBeenCalledExactlyOnceWith(header, value);
+					expect(request.post).toHaveBeenCalledExactlyOnceWith({
+						item: { '@microsoft.graph.conflictBehavior': behavior },
+					});
+					expect(requestUrl).not.toHaveBeenCalled();
 				}
-				expect(request.header).toHaveBeenCalledExactlyOnceWith(header, value);
-				expect(request.post).toHaveBeenCalledExactlyOnceWith({
-					item: { '@microsoft.graph.conflictBehavior': behavior },
-				});
-				expect(requestUrl).not.toHaveBeenCalled();
-			});
+			);
 
 			it('should throw OneDriveError on upload failure', async () => {
 				const smallContent = new ArrayBuffer(1024);
@@ -199,9 +214,7 @@ describe('Chunk Upload', () => {
 					json: { error: 'Server error' },
 				} as never);
 
-				await expect(uploader.uploadFile('test.txt', smallContent)).rejects.toThrow(
-					OneDriveError
-				);
+				await expect(uploader.uploadFile('test.txt', smallContent)).rejects.toThrow(OneDriveError);
 			});
 
 			it('should call progress callback for large files', async () => {
@@ -250,9 +263,7 @@ describe('Chunk Upload', () => {
 					}),
 				});
 
-				await expect(uploader.uploadFile('large.bin', largeContent)).rejects.toThrow(
-					OneDriveError
-				);
+				await expect(uploader.uploadFile('large.bin', largeContent)).rejects.toThrow(OneDriveError);
 				await expect(uploader.uploadFile('large.bin', largeContent)).rejects.toMatchObject({
 					statusCode: 423,
 					code: 'resourceLocked',
@@ -277,9 +288,7 @@ describe('Chunk Upload', () => {
 					json: { error: 'Locked' },
 				} as never);
 
-				await expect(uploader.uploadFile('large.bin', largeContent)).rejects.toThrow(
-					OneDriveError
-				);
+				await expect(uploader.uploadFile('large.bin', largeContent)).rejects.toThrow(OneDriveError);
 				await expect(uploader.uploadFile('large.bin', largeContent)).rejects.toMatchObject({
 					statusCode: 423,
 				});
@@ -300,9 +309,7 @@ describe('Chunk Upload', () => {
 				// Mock chunk upload to throw
 				vi.mocked(requestUrl).mockRejectedValue(new Error('Connection reset'));
 
-				await expect(uploader.uploadFile('large.bin', largeContent)).rejects.toThrow(
-					OneDriveError
-				);
+				await expect(uploader.uploadFile('large.bin', largeContent)).rejects.toThrow(OneDriveError);
 				await expect(uploader.uploadFile('large.bin', largeContent)).rejects.toThrow(
 					'Failed to upload chunk'
 				);
@@ -387,9 +394,7 @@ describe('Chunk Upload', () => {
 					return { status: 200, json: {} } as never;
 				});
 
-				await expect(uploader.uploadFile('large.bin', largeContent)).rejects.toThrow(
-					OneDriveError
-				);
+				await expect(uploader.uploadFile('large.bin', largeContent)).rejects.toThrow(OneDriveError);
 				await expect(uploader.uploadFile('large.bin', largeContent)).rejects.toThrow(
 					'Failed to get final item'
 				);
@@ -418,22 +423,26 @@ describe('Chunk Upload', () => {
 					return { status: 200, json: {} } as never;
 				});
 
-				await expect(uploader.uploadFile('large.bin', largeContent)).rejects.toThrow(
-					OneDriveError
-				);
+				await expect(uploader.uploadFile('large.bin', largeContent)).rejects.toThrow(OneDriveError);
 			});
 
-			it.each([409, 412])('aborts a chunked upload after a chunk returns %s', async (statusCode) => {
-				vi.mocked(requestUrl).mockResolvedValue({ status: statusCode, json: {} } as never);
+			it.each([409, 412])(
+				'aborts a chunked upload after a chunk returns %s',
+				async (statusCode) => {
+					vi.mocked(requestUrl).mockResolvedValue({ status: statusCode, json: {} } as never);
 
-				await expect(uploader.uploadFile('test.txt', new ArrayBuffer(SYNC_CONFIG.SMALL_FILE_THRESHOLD)))
-					.rejects.toMatchObject({ statusCode });
+					await expect(
+						uploader.uploadFile('test.txt', new ArrayBuffer(SYNC_CONFIG.SMALL_FILE_THRESHOLD))
+					).rejects.toMatchObject({ statusCode });
 
-				expect(requestUrl).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-					url: 'https://upload.example.com',
-					method: 'PUT',
-				}));
-			});
+					expect(requestUrl).toHaveBeenCalledExactlyOnceWith(
+						expect.objectContaining({
+							url: 'https://upload.example.com',
+							method: 'PUT',
+						})
+					);
+				}
+			);
 
 			it('resumes a chunked upload via nextExpectedRanges after a chunk fails', async () => {
 				const largeContent = new ArrayBuffer(5 * 1024 * 1024); // 5 MB
@@ -473,9 +482,7 @@ describe('Chunk Upload', () => {
 
 				expect(result).toEqual({ id: 'resumed-123', name: 'large.bin' });
 				// A GET to the session was made to discover the resume offset
-				expect(
-					vi.mocked(requestUrl).mock.calls.some((c) => c[0].method === 'GET')
-				).toBe(true);
+				expect(vi.mocked(requestUrl).mock.calls.some((c) => c[0].method === 'GET')).toBe(true);
 			});
 
 			it('rethrows the chunk error when the session cannot report a resume offset', async () => {

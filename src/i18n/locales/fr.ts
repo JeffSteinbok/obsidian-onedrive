@@ -7,7 +7,7 @@ export const fr = {
 		reconcileFromCloud: 'Réconcilier depuis le cloud (récupération basée sur le cloud)',
 		reconcileToCloud: 'Force upload local to cloud (overwrite everything on OneDrive)',
 		showConflicts: 'Afficher les conflits de synchronisation',
-		devCreateTestConflict: 'DEV: Créer un conflit de test (pour tester l\'interface de conflits)',
+		devCreateTestConflict: "DEV: Créer un conflit de test (pour tester l'interface de conflits)",
 	},
 	ribbon: {
 		syncNow: 'OneDrive: Synchroniser maintenant',
@@ -32,14 +32,15 @@ export const fr = {
 		conflict: '{{count}} conflit',
 		conflicts: '{{count}} conflits',
 		notSyncedYet: 'Pas encore synchronisé',
-		syncedJustNow: 'Synchronisé à l\'instant',
+		syncedJustNow: "Synchronisé à l'instant",
 		syncedMinutesAgo: 'Synchronisé il y a {{minutes}}m',
 		syncedHoursAgo: 'Synchronisé il y a {{hours}}h',
 		syncedDaysAgo: 'Synchronisé il y a {{days}}j',
 		tooltipLastSynced: 'OneDrive: Dernière synchronisation à {{time}}',
 		tooltipReady: 'OneDrive: Prêt à synchroniser',
 		tooltipSyncing: 'OneDrive: Synchronisation des fichiers...',
-		tooltipError: 'OneDrive: Erreur de synchronisation. Vérifiez la console pour plus de détails.',
+		tooltipError:
+			'OneDrive : erreur de synchronisation. Si la journalisation est activée, consultez le dossier {{folder}} de votre coffre.',
 		tooltipDisconnected: 'OneDrive: Non connecté. Connectez-vous dans les paramètres.',
 		tooltipDefault: 'OneDrive',
 	},
@@ -53,16 +54,24 @@ export const fr = {
 		},
 		auth: {
 			expired: 'Authentification OneDrive expirée. Veuillez vous reconnecter.',
-			clientInitFailed: 'Échec de l\'initialisation du client OneDrive. Veuillez vous reconnecter.',
+			clientInitFailed: "Échec de l'initialisation du client OneDrive. Veuillez vous reconnecter.",
 			connectSuccess: 'Connecté avec succès à OneDrive',
 			connectFailed: 'Échec de la connexion à OneDrive: {{message}}',
 			disconnectSuccess: 'Déconnecté de OneDrive',
 			customClientIdRequired:
-				"Les comptes professionnels ou scolaires nécessitent un ID client personnalisé. Consultez la documentation de configuration pour enregistrer votre propre application.",
+				'Les comptes professionnels ou scolaires nécessitent un ID client personnalisé. Consultez la documentation de configuration pour enregistrer votre propre application.',
 			tenantIdRequired: 'Un ID de locataire est requis pour le type de compte locataire.',
-			reconnectRequiredIdentityChanged: 'Paramètres du compte modifiés. Veuillez vous reconnecter à OneDrive.',
+			reconnectRequiredIdentityChanged:
+				'Paramètres du compte modifiés. Veuillez vous reconnecter à OneDrive.',
 			accessModeSwitchedToFullAccess:
 				"Le mode Dossier d'application n'est pas disponible pour les comptes professionnels ou scolaires. Le mode d'accès est passé à Accès complet.",
+			deviceCodeRequestFailed: 'Impossible de demander le code d’appareil : {{message}}',
+			deviceCodeAuthenticationFailed: 'Échec de l’authentification : {{message}}',
+			authorizationDeclined: 'L’utilisateur a refusé l’autorisation',
+			deviceCodeExpired: 'Le code d’appareil a expiré. Veuillez réessayer.',
+			deviceCodeNetworkErrors:
+				'Erreurs réseau répétées pendant l’authentification. Vérifiez votre connexion et réessayez.',
+			deviceCodeCancelled: 'Authentification annulée',
 			entra: {
 				conditionalAccessBlocked:
 					'La politique de votre organisation bloque cette méthode de connexion. Contactez votre administrateur ou essayez un autre appareil.',
@@ -73,13 +82,16 @@ export const fr = {
 			},
 		},
 		sync: {
-			stateCleared: 'État de synchronisation effacé. Exécution d\'une synchronisation complète...',
+			stateCleared: "État de synchronisation effacé. Exécution d'une synchronisation complète...",
 			notConnected: 'Non connecté à OneDrive. Veuillez vous connecter dans les paramètres.',
-			selectFolderFirst: 'Veuillez d\'abord sélectionner un dossier de synchronisation dans les paramètres.',
+			selectFolderFirst:
+				"Veuillez d'abord sélectionner un dossier de synchronisation dans les paramètres.",
 			engineNotInitialized: 'Moteur de synchronisation non initialisé. Veuillez vous reconnecter.',
-			initializing: 'La synchronisation est encore en cours d\'initialisation. Réessayez dans un instant.',
+			initializing:
+				"La synchronisation est encore en cours d'initialisation. Réessayez dans un instant.",
 			alreadyInProgress: 'Synchronisation déjà en cours',
-			resolveConflictsBeforeAccessModeChange: 'Résolvez les conflits de synchronisation en attente avant de changer le mode d’accès.',
+			resolveConflictsBeforeAccessModeChange:
+				'Résolvez les conflits de synchronisation en attente avant de changer le mode d’accès.',
 			failed: 'Synchronisation échouée: {{message}}',
 			folderSet: 'Dossier de synchronisation défini sur: {{path}}',
 			folderSetShared: 'Dossier de synchronisation défini sur: {{path}} (partagé)',
@@ -87,8 +99,10 @@ export const fr = {
 				'Synchronisation réinitialisée. Curseurs delta, états des fichiers et dernière synchronisation effacés. La prochaine synchronisation relira depuis OneDrive et réconciliera les fichiers locaux.',
 			disabledAfterLargeDelete:
 				'Synchronisation OneDrive: désactivée. Examinez les suppressions, puis réactivez le plugin.',
-			cancelledAfterLargeDelete: 'Synchronisation OneDrive: annulée. Les suppressions en attente n\'ont pas été appliquées.',
-			noFilesToSync: 'Synchronisation OneDrive: Aucun fichier à synchroniser. Modifiez ou créez d\'abord des fichiers.',
+			cancelledAfterLargeDelete:
+				"Synchronisation OneDrive: annulée. Les suppressions en attente n'ont pas été appliquées.",
+			noFilesToSync:
+				"Synchronisation OneDrive: Aucun fichier à synchroniser. Modifiez ou créez d'abord des fichiers.",
 			deviceTypeSyncHint:
 				'Astuce : « Synchroniser les paramètres de l’application » et « Synchroniser les plugins » sont désactivés par défaut. Activez-les uniquement entre types d’appareils similaires (bureau↔bureau ou mobile↔mobile), sinon des conflits de raccourcis/mise en page/plugins peuvent survenir.',
 			file: 'fichier',
@@ -99,13 +113,16 @@ export const fr = {
 				'Synchronisation OneDrive: {{syncedCount}} {{fileLabel}} synchronisés, {{conflictCount}} {{conflictLabel}} nécessitent une résolution',
 			completedWithDeferred:
 				'OneDrive sync: {{syncedCount}} {{fileLabel}} synced; {{retryCount}} {{retryLabel}} will retry automatically ({{lockedCount}} locked/deferred)',
-			folderChangesFailed: 'Synchronisation OneDrive : {{count}} modification(s) de dossier n\'ont pas pu être appliquées sur OneDrive. Activez le journal de débogage pour plus de détails.',
+			folderChangesFailed:
+				"Synchronisation OneDrive : {{count}} modification(s) de dossier n'ont pas pu être appliquées sur OneDrive. Activez le journal de débogage pour plus de détails.",
 			engineFailed: 'Synchronisation OneDrive échouée: {{message}}',
 		},
 		reconcile: {
 			notConnected: 'Réconcilier depuis le cloud: non connecté à OneDrive.',
-			selectFolderFirst: 'Réconcilier depuis le cloud: sélectionnez d\'abord un dossier de synchronisation dans les paramètres.',
-			engineNotInitialized: 'Réconcilier depuis le cloud: moteur de synchronisation non initialisé.',
+			selectFolderFirst:
+				"Réconcilier depuis le cloud: sélectionnez d'abord un dossier de synchronisation dans les paramètres.",
+			engineNotInitialized:
+				'Réconcilier depuis le cloud: moteur de synchronisation non initialisé.',
 			alreadyInProgress: 'Réconcilier depuis le cloud: une synchronisation est déjà en cours.',
 			listing: 'Réconcilier depuis le cloud: listing de OneDrive...',
 			cancelled: 'Réconciliation depuis le cloud annulée.',
@@ -146,8 +163,8 @@ export const fr = {
 	},
 	rootFolderWarning: {
 		title: 'Synchroniser tout votre OneDrive ?',
-		body: 'Vous avez sélectionné la racine OneDrive. Chaque fichier de votre lecteur sera synchronisé dans ce coffre, et les fichiers supprimés d\'un côté seront supprimés de l\'autre.',
-		hint: 'Ce n\'est généralement pas souhaitable. Envisagez plutôt de sélectionner un sous-dossier dédié.',
+		body: "Vous avez sélectionné la racine OneDrive. Chaque fichier de votre lecteur sera synchronisé dans ce coffre, et les fichiers supprimés d'un côté seront supprimés de l'autre.",
+		hint: "Ce n'est généralement pas souhaitable. Envisagez plutôt de sélectionner un sous-dossier dédié.",
 		cancel: 'Annuler',
 		confirm: 'Synchroniser tout le lecteur',
 	},
@@ -160,13 +177,13 @@ export const fr = {
 		grantPermissionsStep: 'Accordez les permissions lorsque demandé',
 		returnStep: 'Revenez ici et cliquez sur "J\'ai terminé l\'authentification"',
 		verificationUrl: 'URL de vérification',
-		copyUrl: 'Copier l\'URL',
+		copyUrl: "Copier l'URL",
 		copied: 'Copié!',
 		userCode: 'Code utilisateur',
 		copyCode: 'Copier le code',
 		openInBrowser: 'Ouvrir dans le navigateur',
 		cancel: 'Annuler',
-		completed: 'J\'ai terminé l\'authentification',
+		completed: "J'ai terminé l'authentification",
 	},
 	conflictView: {
 		title: 'Conflits de synchronisation',
@@ -185,6 +202,7 @@ export const fr = {
 		acceptIncoming: 'Accepter le changement entrant',
 		acceptBoth: 'Accepter les deux changements',
 		unchangedLines: '... {{count}} lignes inchangées ...',
+		resolveError: 'Impossible de terminer la résolution des conflits.',
 		diffLoadError: 'Impossible de charger le diff',
 	},
 	largeDeleteModal: {
@@ -193,12 +211,15 @@ export const fr = {
 			'Cette synchronisation supprimerait {{total}} fichier (seuil: {{threshold}}). Vérifiez avant de continuer — cela pourrait indiquer un changement distant non prévu ou une suppression locale accidentelle.',
 		summaryFiles:
 			'Cette synchronisation supprimerait {{total}} fichiers (seuil: {{threshold}}). Vérifiez avant de continuer — cela pourrait indiquer un changement distant non prévu ou une suppression locale accidentelle.',
-		localDeletesFile: '{{count}} fichier serait supprimé de ce coffre (dû aux changements distants)',
+		localDeletesFile:
+			'{{count}} fichier serait supprimé de ce coffre (dû aux changements distants)',
 		localDeletesFiles:
 			'{{count}} fichiers seraient supprimés de ce coffre (dus aux changements distants)',
-		remoteDeletesFile: '{{count}} fichier serait supprimé de OneDrive (dû aux suppressions locales)',
-		remoteDeletesFiles: '{{count}} fichiers seraient supprimés de OneDrive (dus aux suppressions locales)',
-		hint: 'Si vous annulez ou désactivez, le curseur delta est préservé pour que le même plan soit revérifié lors de la prochaine synchronisation. Rien n\'a encore été supprimé.',
+		remoteDeletesFile:
+			'{{count}} fichier serait supprimé de OneDrive (dû aux suppressions locales)',
+		remoteDeletesFiles:
+			'{{count}} fichiers seraient supprimés de OneDrive (dus aux suppressions locales)',
+		hint: "Si vous annulez ou désactivez, le curseur delta est préservé pour que le même plan soit revérifié lors de la prochaine synchronisation. Rien n'a encore été supprimé.",
 		cancelSync: 'Annuler la synchronisation',
 		disablePlugin: 'Désactiver le plugin',
 		proceed: 'Procéder (cette synchronisation uniquement)',
@@ -217,15 +238,18 @@ export const fr = {
 				tenantIdName: 'ID de locataire',
 				tenantIdDesc: "L'ID de locataire (répertoire) Entra ID auquel se connecter.",
 				tenantIdPlaceholder: 'ex. 11111111-1111-1111-1111-111111111111',
-				appFolderUnavailable: "Le mode Dossier d'application n'est pas disponible pour les comptes professionnels ou scolaires.",
+				appFolderUnavailable:
+					"Le mode Dossier d'application n'est pas disponible pour les comptes professionnels ou scolaires.",
 				reconnectRequired: ' Cette modification nécessite une reconnexion.',
 			},
 			accessMode: {
-				name: 'Mode d\'accès OneDrive',
-				appFolder: 'Dossier d\'application (Recommandé)',
+				name: "Mode d'accès OneDrive",
+				appFolder: "Dossier d'application (Recommandé)",
 				fullAccess: 'Accès complet (Avancé)',
-				appFolderDesc: 'Dossier d\'application sécurisé et isolé dans OneDrive. Aucune configuration nécessaire.',
-				fullAccessDesc: 'Synchroniser vers n\'importe quel dossier, partager avec d\'autres. Nécessite plus de permissions.',
+				appFolderDesc:
+					"Dossier d'application sécurisé et isolé dans OneDrive. Aucune configuration nécessaire.",
+				fullAccessDesc:
+					"Synchroniser vers n'importe quel dossier, partager avec d'autres. Nécessite plus de permissions.",
 				reconnectRequired: ' Changer de mode peut nécessiter une ré-authentification.',
 			},
 			connectionStatus: {
@@ -247,18 +271,20 @@ export const fr = {
 			notSelected: '(non sélectionné)',
 			sharedFolder: '{{path}} (dossier partagé)',
 			browse: 'Parcourir...',
-			connectFirst: 'Connectez-vous d\'abord à OneDrive, puis sélectionnez un dossier de synchronisation.',
+			connectFirst:
+				"Connectez-vous d'abord à OneDrive, puis sélectionnez un dossier de synchronisation.",
 			vaultSubfolder: 'Sous-dossier du coffre',
-			vaultSubfolderDesc: 'Actuel: {{path}}. Utilisez un sous-dossier pour isoler ce coffre des autres.',
-			appFolderRoot: '/Apps/ObsidianOneDrive/ (racine du dossier d\'application)',
-			appFolderLabel: 'Dossier d\'application',
-			useAppFolderRoot: 'Utiliser la racine du dossier d\'application',
+			vaultSubfolderDesc:
+				'Actuel: {{path}}. Utilisez un sous-dossier pour isoler ce coffre des autres.',
+			appFolderRoot: "/Apps/ObsidianOneDrive/ (racine du dossier d'application)",
+			appFolderLabel: "Dossier d'application",
+			useAppFolderRoot: "Utiliser la racine du dossier d'application",
 		},
 		sync: {
 			heading: 'Configuration de la synchronisation',
 			automaticInterval: {
 				name: 'Intervalle de synchronisation automatique',
-				desc: 'Définir à 0 pour synchronisation manuelle uniquement (recommandé pour l\'autonomie de la batterie)',
+				desc: "Définir à 0 pour synchronisation manuelle uniquement (recommandé pour l'autonomie de la batterie)",
 				currentValue: 'Actuellement : toutes les {{minutes}} minutes.',
 				currentDisabled: 'Actuellement : synchronisation manuelle uniquement.',
 				resetTooltip: 'Réinitialiser par défaut',
@@ -278,7 +304,7 @@ export const fr = {
 			},
 			startupDelay: {
 				name: 'Délai de synchronisation au démarrage',
-				desc: 'Délai avant la première synchronisation après le démarrage d\'Obsidian (0 = désactivé)',
+				desc: "Délai avant la première synchronisation après le démarrage d'Obsidian (0 = désactivé)",
 				disabled: 'Désactivé',
 				oneSecond: '1 seconde',
 				tenSeconds: '10 secondes (recommandé)',
@@ -299,8 +325,8 @@ export const fr = {
 				off: 'Désactivé',
 			},
 			appSettings: {
-				name: 'Synchroniser les paramètres de l\'application',
-				desc: 'Synchroniser {{configDir}}/app.json, {{configDir}}/appearance.json, et {{configDir}}/hotkeys.json pour maintenir l\'apparence et les raccourcis cohérents entre les appareils.',
+				name: "Synchroniser les paramètres de l'application",
+				desc: "Synchroniser {{configDir}}/app.json, {{configDir}}/appearance.json, et {{configDir}}/hotkeys.json pour maintenir l'apparence et les raccourcis cohérents entre les appareils.",
 			},
 			plugins: {
 				name: 'Synchroniser les plugins',
@@ -322,13 +348,15 @@ export const fr = {
 				name: 'Additional folders to sync',
 				desc: 'Advanced, this device only: hidden top-level folders (such as .claude) to sync, one per line. A device that does not list a folder neither uploads nor downloads it. Every file inside is checked on each sync, so keep these folders small or use .syncIgnore.',
 				placeholder: '.claude',
-				rejected: 'Ignored {{folders}}: only hidden top-level folders (starting with ".") other than the config folder can be added here.',
+				rejected:
+					'Ignored {{folders}}: only hidden top-level folders (starting with ".") other than the config folder can be added here.',
 			},
 			excludedFolders: {
 				name: 'Excluded folders',
 				desc: 'This device only. Enter one vault-relative folder per line. Each entry excludes that folder and everything under it. Existing files stay on this device and in OneDrive.',
 				placeholder: 'Attachments/PDFs',
-				rejected: 'Ignored {{folders}}. Use vault-relative folder paths without "." or ".." segments.',
+				rejected:
+					'Ignored {{folders}}. Use vault-relative folder paths without "." or ".." segments.',
 			},
 			status: {
 				name: 'État de la synchronisation',
@@ -339,8 +367,8 @@ export const fr = {
 				conflictsPending: '{{count}} en attente',
 				noConflicts: 'Aucun',
 				syncNow: 'Synchroniser maintenant',
-				connectTooltip: 'Connectez-vous d\'abord à OneDrive',
-				selectFolderTooltip: 'Sélectionnez d\'abord un dossier de synchronisation',
+				connectTooltip: "Connectez-vous d'abord à OneDrive",
+				selectFolderTooltip: "Sélectionnez d'abord un dossier de synchronisation",
 				syncing: 'Synchronisation',
 				idle: 'Inactif',
 				error: 'Erreur',
@@ -359,13 +387,13 @@ export const fr = {
 				debug: 'Débogage',
 			},
 			largeDeleteThreshold: {
-				name: 'Seuil d\'avertissement de suppression massive',
+				name: "Seuil d'avertissement de suppression massive",
 				desc: 'Pause et demande avant une synchronisation qui supprimerait ce nombre de fichiers. Aide à détecter les suppressions distantes non prévues ou les suppressions locales accidentelles. Définir à 0 pour désactiver.',
 				placeholder: '25',
 			},
 			remotePath: {
 				name: 'Chemin distant',
-				desc: 'Les fichiers sont synchronisés vers un dossier d\'application dédié dans OneDrive/Apps/',
+				desc: "Les fichiers sont synchronisés vers un dossier d'application dédié dans OneDrive/Apps/",
 			},
 			resetSyncToken: {
 				name: 'Réinitialiser le jeton de synchronisation',
@@ -374,41 +402,42 @@ export const fr = {
 			},
 			reconcileFromCloud: {
 				name: 'Réconcilier depuis le cloud',
-				desc: 'Traiter le cloud comme autoritaire. Supprime les fichiers locaux qui n\'existent plus dans OneDrive et télécharge ce qui manque. Utilisez quand Réinitialiser le Jeton de Synchronisation n\'a pas nettoyé les fichiers locaux obsolètes. Destructif — confirmation requise pour les suppressions massives.',
+				desc: "Traiter le cloud comme autoritaire. Supprime les fichiers locaux qui n'existent plus dans OneDrive et télécharge ce qui manque. Utilisez quand Réinitialiser le Jeton de Synchronisation n'a pas nettoyé les fichiers locaux obsolètes. Les modifications prévues nécessitent une confirmation.",
 				button: 'Réconcilier depuis le cloud',
 			},
 			reconcileToCloud: {
 				name: 'Force upload local to cloud',
-				desc: 'Treat the local vault as authoritative. Uploads local files that differ from OneDrive and deletes remote files that no longer exist locally. Use to recover from cloud-side corruption or a bad sync. Destructive — confirmation required for large deletes.',
+				desc: 'Treat the local vault as authoritative. Uploads local files that differ from OneDrive and deletes remote files that no longer exist locally. Use to recover from cloud-side corruption or a bad sync. Planned changes require confirmation.',
 				button: 'Force upload local to cloud',
 			},
 			customClientId: {
 				toggleName: 'Utiliser un ID client personnalisé',
 				toggleDesc:
-					'Utilisez votre propre enregistrement d\'application Azure AD. Consultez le README pour les instructions de configuration.',
+					"Utilisez votre propre enregistrement d'application Azure AD. Consultez le README pour les instructions de configuration.",
 				name: 'ID client personnalisé',
-				desc: 'Votre ID d\'Application (client) Azure AD',
+				desc: "Votre ID d'Application (client) Azure AD",
 				helpPrefix: 'Voir ',
 				requiredNote: ' Requis pour les comptes professionnels ou scolaires.',
-				helpLink: 'Guide de configuration d\'ID client personnalisé',
+				helpLink: "Guide de configuration d'ID client personnalisé",
 				helpSuffix: ' dans le README.',
 			},
 		},
 		experimental: {
 			heading: 'Expérimental',
-			description: 'Ces paramètres peuvent améliorer les performances mais ne sont pas entièrement testés. Utilisez à vos risques et périls.',
+			description:
+				'Ces paramètres peuvent améliorer les performances mais ne sont pas entièrement testés. Utilisez à vos risques et périls.',
 			skipFolderChecks: {
-				name: 'Ignorer les vérifications d\'existence des dossiers',
-				desc: 'Ignorer les appels API pour vérifier que les dossiers existent avant le téléversement. OneDrive crée automatiquement les dossiers parents, donc c\'est généralement sûr et plus rapide.',
+				name: "Ignorer les vérifications d'existence des dossiers",
+				desc: "Ignorer les appels API pour vérifier que les dossiers existent avant le téléversement. OneDrive crée automatiquement les dossiers parents, donc c'est généralement sûr et plus rapide.",
 			},
 			maxConcurrentOperations: {
-				name: 'Maximum d\'opérations simultanées',
-				desc: 'Nombre maximum d\'opérations de téléversement/téléchargement en parallèle. Des valeurs plus élevées peuvent accélérer les grandes synchronisations mais pourraient atteindre les limites de taux.',
+				name: "Maximum d'opérations simultanées",
+				desc: "Nombre maximum d'opérations de téléversement/téléchargement en parallèle. Des valeurs plus élevées peuvent accélérer les grandes synchronisations mais pourraient atteindre les limites de taux.",
 				placeholder: '4',
 			},
 			useAtomicMoves: {
 				name: 'Utiliser les déplacements atomiques',
-				desc: 'Utiliser l\'API de déplacement native de OneDrive pour renommer/déplacer les fichiers au lieu de supprimer + re-téléverser. Plus efficace et évite les fichiers en double si l\'état de synchronisation est perdu.',
+				desc: "Utiliser l'API de déplacement native de OneDrive pour renommer/déplacer les fichiers au lieu de supprimer + re-téléverser. Plus efficace et évite les fichiers en double si l'état de synchronisation est perdu.",
 			},
 			pullOnlyMode: {
 				name: 'Mode lecture seule (téléchargement uniquement)',

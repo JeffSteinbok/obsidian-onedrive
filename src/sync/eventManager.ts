@@ -10,7 +10,11 @@ import { LocalChange, LocalChangeType } from '../types';
 import { SyncStateManager } from './syncState';
 import { logger } from '../utils/logger';
 import { SYNC_CONFIG } from '../constants';
-import { isInHiddenTopLevelFolder, isVaultRelativePath, shouldSyncVaultPath } from '../utils/pathUtils';
+import {
+	isInHiddenTopLevelFolder,
+	isVaultRelativePath,
+	shouldSyncVaultPath,
+} from '../utils/pathUtils';
 
 import { timerApi } from '../utils/timerApi';
 
@@ -56,7 +60,8 @@ export class EventManager {
 		private app: App,
 		private onSyncTriggered: () => Promise<void>,
 		private stateManager: SyncStateManager,
-		private shouldSyncPath: (path: string) => boolean = (path) => shouldSyncVaultPath(path, false, false, app.vault.configDir),
+		private shouldSyncPath: (path: string) => boolean = (path) =>
+			shouldSyncVaultPath(path, false, false, app.vault.configDir),
 		syncOnFileChange = true,
 		fileChangeSyncDelayMs: number = SYNC_CONFIG.EVENT_THROTTLE_MS
 	) {
@@ -189,8 +194,11 @@ export class EventManager {
 	 */
 	requeueChanges(changes: LocalChange[]): void {
 		for (const change of changes) {
-			if (!isVaultRelativePath(change.path) ||
-				(change.oldPath !== undefined && !isVaultRelativePath(change.oldPath))) continue;
+			if (
+				!isVaultRelativePath(change.path) ||
+				(change.oldPath !== undefined && !isVaultRelativePath(change.oldPath))
+			)
+				continue;
 			if (!this.dirtyFiles.has(change.path)) {
 				this.dirtyFiles.set(change.path, change);
 			}
@@ -281,7 +289,10 @@ export class EventManager {
 						});
 					} else {
 						// New folder being renamed (e.g., "Untitled" → real name) — treat as create
-						this.dirtyFiles.set(file.path, { path: file.path, type: LocalChangeType.FOLDER_CREATE });
+						this.dirtyFiles.set(file.path, {
+							path: file.path,
+							type: LocalChangeType.FOLDER_CREATE,
+						});
 					}
 					this.scheduleSync();
 				}

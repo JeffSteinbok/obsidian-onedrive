@@ -10,9 +10,7 @@ vi.mock('../../../src/utils/logger', () => ({
 }));
 
 import { SyncStateManager } from '../../../src/sync/syncState';
-import type { FileState
-
- } from '../../../src/types';
+import type { FileState } from '../../../src/types';
 
 function makeFileState(path: string, overrides: Partial<FileState> = {}): FileState {
 	return {
@@ -129,7 +127,10 @@ describe('SyncStateManager', () => {
 		});
 
 		it('should get path by OneDrive ID', () => {
-			stateManager.setFileState('test.md', makeFileState('test.md', { oneDriveId: 'drive-id-123' }));
+			stateManager.setFileState(
+				'test.md',
+				makeFileState('test.md', { oneDriveId: 'drive-id-123' })
+			);
 
 			expect(stateManager.getPathByOneDriveId('drive-id-123')).toBe('test.md');
 			expect(stateManager.getPathByOneDriveId('unknown-id')).toBeUndefined();
@@ -159,13 +160,6 @@ describe('SyncStateManager', () => {
 
 			expect(stateManager.getDeltaLink()).toBe('delta-123');
 			expect(stateManager.getObsidianDeltaLink()).toBe('obsidian-delta-456');
-		});
-
-		it('should clear delta link', () => {
-			stateManager.setDeltaLink('delta-123');
-			stateManager.clearDeltaLink();
-
-			expect(stateManager.getDeltaLink()).toBeUndefined();
 		});
 
 		it('should clear all state and reset to initial values', () => {
@@ -266,7 +260,10 @@ describe('SyncStateManager', () => {
 			stateManager.setDeviceSyncScope({ includeHiddenFolders: ['.claude'], excludeFolders: [] });
 			const restored = new SyncStateManager();
 			restored.loadState(stateManager.prepareForSave());
-			expect(restored.getDeviceSyncScope()).toEqual({ includeHiddenFolders: ['.claude'], excludeFolders: [] });
+			expect(restored.getDeviceSyncScope()).toEqual({
+				includeHiddenFolders: ['.claude'],
+				excludeFolders: [],
+			});
 		});
 
 		it('should load state from persisted format', () => {
@@ -274,9 +271,7 @@ describe('SyncStateManager', () => {
 				lastSyncTime: 999999,
 				deltaLink: 'restored-delta',
 				obsidianDeltaLink: 'restored-obs-delta',
-				fileStates: [
-					['restored.md', makeFileState('restored.md')] as [string, FileState],
-				],
+				fileStates: [['restored.md', makeFileState('restored.md')] as [string, FileState]],
 			};
 
 			stateManager.loadState(persisted);

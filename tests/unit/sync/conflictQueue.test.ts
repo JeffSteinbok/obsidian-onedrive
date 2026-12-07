@@ -21,7 +21,12 @@ describe('ConflictQueue', () => {
 			vi.fn().mockResolvedValue(undefined),
 			stateManager
 		);
-		queue = new ConflictQueue(mockApp as never, stateManager, eventManager, mockApp.vault.configDir);
+		queue = new ConflictQueue(
+			mockApp as never,
+			stateManager,
+			eventManager,
+			mockApp.vault.configDir
+		);
 
 		// Default mock behaviors
 		mockApp.vault.adapter.exists.mockResolvedValue(false);
@@ -72,9 +77,7 @@ describe('ConflictQueue', () => {
 
 			const entry = await queue.add('test.md', localContent, remoteContent, 0, 0, 'id', 'hash');
 
-			expect(mockApp.vault.adapter.mkdir).toHaveBeenCalledWith(
-				expect.stringContaining(entry.id)
-			);
+			expect(mockApp.vault.adapter.mkdir).toHaveBeenCalledWith(expect.stringContaining(entry.id));
 			expect(mockApp.vault.adapter.writeBinary).toHaveBeenCalledTimes(2);
 		});
 
@@ -126,7 +129,15 @@ describe('ConflictQueue', () => {
 			mockApp.vault.adapter.readBinary.mockResolvedValue(remoteContent);
 			mockApp.vault.getAbstractFileByPath.mockReturnValue(null);
 
-			const entry = await queue.add('test.md', localContent, remoteContent, 1000, 2000, 'remote-id', 'hash-1');
+			const entry = await queue.add(
+				'test.md',
+				localContent,
+				remoteContent,
+				1000,
+				2000,
+				'remote-id',
+				'hash-1'
+			);
 
 			const markOwnSpy = vi.spyOn(eventManager, 'markOwnWrites');
 
@@ -149,7 +160,15 @@ describe('ConflictQueue', () => {
 
 			mockApp.vault.adapter.readBinary.mockResolvedValue(remoteContent);
 
-			const entry = await queue.add('notes/test.md', localContent, remoteContent, 0, 0, 'id', 'hash');
+			const entry = await queue.add(
+				'notes/test.md',
+				localContent,
+				remoteContent,
+				0,
+				0,
+				'id',
+				'hash'
+			);
 
 			const addDirtySpy = vi.spyOn(eventManager, 'addDirtyFile');
 			const markOwnSpy = vi.spyOn(eventManager, 'markOwnWrites');
@@ -163,10 +182,7 @@ describe('ConflictQueue', () => {
 			expect(mockApp.vault.adapter.writeBinary).toHaveBeenCalledWith(copy, remoteContent);
 			// Should mark both original and conflict copy dirty
 			expect(addDirtySpy).toHaveBeenCalledWith('notes/test.md', 'modify');
-			expect(addDirtySpy).toHaveBeenCalledWith(
-				copy,
-				'create'
-			);
+			expect(addDirtySpy).toHaveBeenCalledWith(copy, 'create');
 		});
 
 		it('should handle resolving non-existent conflict gracefully', async () => {
@@ -200,7 +216,12 @@ describe('ConflictQueue', () => {
 			expect(saved.entries).toHaveLength(2);
 
 			// Create a new queue and load from saved data
-			const newQueue = new ConflictQueue(mockApp as never, stateManager, eventManager, mockApp.vault.configDir);
+			const newQueue = new ConflictQueue(
+				mockApp as never,
+				stateManager,
+				eventManager,
+				mockApp.vault.configDir
+			);
 			newQueue.load(saved);
 
 			expect(newQueue.count).toBe(2);
