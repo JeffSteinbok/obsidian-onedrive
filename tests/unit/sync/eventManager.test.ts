@@ -584,6 +584,21 @@ describe('EventManager', () => {
 			expect(onSyncTriggered).toHaveBeenCalledTimes(2);
 		});
 
+		it('drops a queued follow-up sync when stopped during a running sync', async () => {
+			const deferred = createDeferred();
+			onSyncTriggered.mockReturnValueOnce(deferred.promise);
+			eventManager.startListening();
+			const runningSync = eventManager.triggerManualSync();
+			eventCallbacks.modify(makeTFile('changed.md', 100));
+
+			eventManager.stopListening();
+			deferred.resolve();
+			await runningSync;
+			await vi.runOnlyPendingTimersAsync();
+
+			expect(onSyncTriggered).toHaveBeenCalledOnce();
+		});
+
 		it('still tracks dirty files but does not schedule sync when syncOnFileChange is disabled', async () => {
 			eventManager.startListening();
 			eventManager.setSyncOnFileChange(false);
