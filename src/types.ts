@@ -131,8 +131,10 @@ export interface FileState {
 	remoteModifiedTime: number;
 	oneDriveId?: string;
 	localContentHash?: string; // hex hash of local content, used to confirm mtime-only changes
-	/** Verified OneDrive version retained for a local delete retry. */
-	deleteRemoteETag?: string;
+	/** OneDrive version associated with the tracked remote state. */
+	remoteETag?: string;
+	/** A delete needs fresh delta evidence before it can use a new precondition. */
+	deleteAwaitingDelta?: { rejectedETag?: string };
 }
 
 export enum LocalChangeType {

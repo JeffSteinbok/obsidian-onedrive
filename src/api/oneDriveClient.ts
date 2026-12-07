@@ -475,7 +475,9 @@ export class OneDriveClient {
 				logger.debug(`Item ${itemId} already deleted (404) — treating as success`);
 				return;
 			}
-			logger.error(`Failed to delete item ${itemId}:`, error);
+			if (!ifMatch || extractStatusCode(error) !== 412) {
+				logger.error(`Failed to delete item ${itemId}:`, error);
+			}
 			throw wrapOneDriveError('Failed to delete item', error);
 		}
 	}
