@@ -1,7 +1,7 @@
 {
 	"name": "onedrive-sync",
 	"version": "2.2.0",
-	"description": "Sync your Obsidian vault with OneDrive Personal/Consumer",
+	"description": "Sync your vault with OneDrive using a personal, work, or school account.",
 	"main": "main.js",
 	"scripts": {
 		"dev": "node esbuild.config.mjs",
@@ -24,7 +24,7 @@
 		"onedrive",
 		"sync"
 	],
-	"author": "",
+	"author": "Jeff Steinbok",
 	"license": "MIT",
 	"devDependencies": {
 		"@eslint/js": "^9.39.5",

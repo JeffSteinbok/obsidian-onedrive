@@ -39,7 +39,8 @@ export const en = {
 		tooltipLastSynced: 'OneDrive: Last synced at {{time}}',
 		tooltipReady: 'OneDrive: Ready to sync',
 		tooltipSyncing: 'OneDrive: Syncing files...',
-		tooltipError: 'OneDrive: Sync error occurred. Check console for details.',
+		tooltipError:
+			'OneDrive: Sync error. See the {{folder}} folder in your vault when logging is enabled.',
 		tooltipDisconnected: 'OneDrive: Not connected. Connect in settings.',
 		tooltipDefault: 'OneDrive',
 	},
@@ -63,6 +64,13 @@ export const en = {
 			reconnectRequiredIdentityChanged: 'Account settings changed. Please reconnect to OneDrive.',
 			accessModeSwitchedToFullAccess:
 				'App Folder mode is unavailable for work and school accounts. Access mode switched to Full Access.',
+			deviceCodeRequestFailed: 'Failed to request device code: {{message}}',
+			deviceCodeAuthenticationFailed: 'Authentication failed: {{message}}',
+			authorizationDeclined: 'User declined authorization',
+			deviceCodeExpired: 'Device code expired. Please try again.',
+			deviceCodeNetworkErrors:
+				'Repeated network errors during authentication. Please check your connection and try again.',
+			deviceCodeCancelled: 'Authentication cancelled',
 			entra: {
 				conditionalAccessBlocked:
 					"Your organization's policy blocks this sign-in method. Contact your administrator, or try a different device.",
@@ -187,6 +195,7 @@ export const en = {
 		acceptIncoming: 'Accept Incoming Change',
 		acceptBoth: 'Accept Both Changes',
 		unchangedLines: '... {{count}} unchanged lines ...',
+		resolveError: 'Could not complete conflict resolution.',
 		diffLoadError: 'Could not load diff',
 	},
 	largeDeleteModal: {

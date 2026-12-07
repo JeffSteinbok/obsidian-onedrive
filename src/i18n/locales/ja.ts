@@ -39,7 +39,8 @@ export const ja = {
 		tooltipLastSynced: 'OneDrive: 最終同期 {{time}}',
 		tooltipReady: 'OneDrive: 同期準備完了',
 		tooltipSyncing: 'OneDrive: ファイルを同期中...',
-		tooltipError: 'OneDrive: 同期エラーが発生しました。コンソールで詳細を確認してください。',
+		tooltipError:
+			'OneDrive: 同期エラーが発生しました。ログが有効な場合は、保管庫内の {{folder}} フォルダーを確認してください。',
 		tooltipDisconnected: 'OneDrive: 未接続。設定で接続してください。',
 		tooltipDefault: 'OneDrive',
 	},
@@ -64,6 +65,13 @@ export const ja = {
 				'アカウント設定が変更されました。OneDriveに再接続してください。',
 			accessModeSwitchedToFullAccess:
 				'アプリフォルダーモードは職場または学校アカウントでは利用できません。アクセスモードはフルアクセスに切り替わりました。',
+			deviceCodeRequestFailed: 'デバイスコードを要求できませんでした: {{message}}',
+			deviceCodeAuthenticationFailed: '認証に失敗しました: {{message}}',
+			authorizationDeclined: 'ユーザーが承認を拒否しました',
+			deviceCodeExpired: 'デバイスコードの有効期限が切れました。もう一度お試しください。',
+			deviceCodeNetworkErrors:
+				'認証中にネットワークエラーが繰り返し発生しました。接続を確認して、もう一度お試しください。',
+			deviceCodeCancelled: '認証がキャンセルされました',
 			entra: {
 				conditionalAccessBlocked:
 					'組織のポリシーによりこのサインイン方法はブロックされています。管理者に連絡するか、別のデバイスをお試しください。',
@@ -190,6 +198,7 @@ export const ja = {
 		acceptIncoming: '受信の変更を受け入れる',
 		acceptBoth: '両方の変更を受け入れる',
 		unchangedLines: '... {{count}} 行は変更なし ...',
+		resolveError: '競合の解決を完了できませんでした。',
 		diffLoadError: '差分を読み込めませんでした',
 	},
 	largeDeleteModal: {

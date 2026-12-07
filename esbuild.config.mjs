@@ -37,6 +37,7 @@ const context = await esbuild.context({
 	target: 'es2018',
 	logLevel: "info",
 	sourcemap: prod ? false : 'inline',
+	define: { __DEV__: String(!prod) },
 	treeShaking: true,
 	outfile: 'main.js',
 });
