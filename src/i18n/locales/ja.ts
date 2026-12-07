@@ -3,7 +3,7 @@ export const ja = {
 		syncNow: '今すぐ同期',
 		connect: 'OneDriveに接続',
 		disconnect: 'OneDriveから切断',
-		forceFullSync: '完全同期を強制（すべて再ダウンロード）',
+		forceFullSync: '完全同期を強制（同期状態を再構築）',
 		reconcileFromCloud: 'クラウドから調整（クラウドベースの復旧）',
 		reconcileToCloud: 'Force upload local to cloud (overwrite everything on OneDrive)',
 		showConflicts: '同期の競合を表示',
