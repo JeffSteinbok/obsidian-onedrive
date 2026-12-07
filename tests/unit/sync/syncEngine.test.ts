@@ -120,6 +120,11 @@ function hashContent(data: Uint8Array): string {
 	return hash.toString(16).padStart(8, '0');
 }
 
+async function seedCurrentIgnoreRules(engine: SyncEngine, state: SyncStateManager): Promise<void> {
+	const { fingerprint } = await engine['loadIgnoreMatchers']();
+	state.setIgnoreRulesFingerprint(fingerprint);
+}
+
 // Tests stub the vault listing with mockReturnValue, and every non-first sync
 // scans it for external changes, so a stale listing would leak extra uploads
 // into whichever test runs next.
@@ -722,6 +727,7 @@ describe('SyncEngine', () => {
 		);
 		mockClient.getDelta.mockResolvedValue({ items: [], deltaLink: 'fresh-scoped-cursor' });
 
+		await seedCurrentIgnoreRules(syncEngine, stateManager);
 		await syncEngine.performSync();
 
 		// Fetch was made WITHOUT the legacy cursor (forcing a fresh scoped query)...
@@ -751,6 +757,7 @@ describe('SyncEngine', () => {
 		);
 		mockClient.getDelta.mockResolvedValue({ items: [], deltaLink: 'next-scoped' });
 
+		await seedCurrentIgnoreRules(syncEngine, stateManager);
 		await syncEngine.performSync();
 
 		expect(mockClient.getDelta).toHaveBeenCalledWith('already-scoped', 'vault_a');
@@ -1028,6 +1035,7 @@ describe('SyncEngine', () => {
 		}));
 		mockFileOps.uploadFile.mockRejectedValue(new Error('quota exceeded'));
 
+		await seedCurrentIgnoreRules(engine, stateManager);
 		await engine.performSync();
 		await engine.performSync();
 
@@ -1092,6 +1100,7 @@ describe('SyncEngine', () => {
 			return new ArrayBuffer(10);
 		});
 
+		await seedCurrentIgnoreRules(syncEngine, stateManager);
 		await syncEngine.performSync();
 		stateManager.loadState(JSON.parse(JSON.stringify(stateManager.prepareForSave())));
 		await syncEngine.performSync();
@@ -1869,6 +1878,7 @@ describe('SyncEngine', () => {
 			makeTFile(path, 10, Date.now())
 		);
 
+		await seedCurrentIgnoreRules(syncEngine, stateManager);
 		await syncEngine.performSync();
 
 		expect(mockClient.getDelta).toHaveBeenNthCalledWith(1, 'main-delta-old', '/remote/root');
@@ -1882,6 +1892,7 @@ describe('SyncEngine', () => {
 		stateManager.setObsidianDeltaLink('obsidian-delta-existing');
 		mockClient.getDelta.mockResolvedValue({ items: [], deltaLink: 'main-delta-new' });
 
+		await seedCurrentIgnoreRules(syncEngine, stateManager);
 		await syncEngine.performSync();
 
 		expect(mockClient.getDelta).toHaveBeenCalledTimes(1);
@@ -1949,6 +1960,8 @@ describe('SyncEngine', () => {
 		['# comment\r\n  private/  \r\n!private/a.md', ['private/a.md'], ['notes/keep.md']],
 		['./private/', ['notes/private/a.md'], ['notes/Private/a.md']],
 		['*secret.md\n./!secret.md', ['notes/!secret.md'], ['notes/keep.md']],
+		['notes\\private\\', ['notes/private/a.md'], ['other/notes/private/a.md']],
+		['attachments\\videos\\', ['attachments/videos/a.md'], ['other/attachments/videos/a.md']],
 		['# comment', ['notes/desktop.ini'], ['backup.tmp/keep.md']],
 	])('filters remote paths with .syncIgnore pattern %s', async (pattern, ignored, kept) => {
 		stateManager.setLastSyncTime(Date.now());
@@ -1962,6 +1975,59 @@ describe('SyncEngine', () => {
 
 		expect(mockFileOps.downloadFile.mock.calls.map(([id]) => id).sort()).toEqual([...kept].sort());
 	});
+
+	it.each(['upgrade', 'removed rule'] as const)(
+		'compares a newly included local file and downloads a cloud-only file after %s',
+		async (transition) => {
+			const shared = 'draft.md';
+			const cloudOnly = 'readme.md';
+			const queue = new ConflictQueue(mockApp as any, stateManager, mockEventManager as any, '.obsidian');
+			conflictResolver.setStrategy(ConflictResolutionStrategy.MANUAL);
+			syncEngine = new SyncEngine(
+				mockApp as any, mockFileOps as any, mockClient as any, stateManager,
+				conflictResolver, mockEventManager as any, '.obsidian',
+				{ remoteRoot: '/remote/root', conflictQueue: queue }
+			);
+
+			if (transition === 'removed rule') {
+				mockApp.vault.adapter.read.mockResolvedValue('draft.md\nreadme.md');
+				await syncEngine.performSync();
+				stateManager.loadState(JSON.parse(JSON.stringify(stateManager.prepareForSave())));
+				mockApp.vault.adapter.read.mockResolvedValue('');
+			} else {
+				stateManager.setLastSyncTime(1_000);
+				stateManager.setDeltaLink('legacy-ignore-cursor', true);
+				// The old regex interpreted ? as optional, excluding both paths.
+				mockApp.vault.adapter.read.mockResolvedValue('draft?.md\nreadme?.md');
+			}
+			mockClient.getDelta.mockClear().mockImplementation(async (cursor) => ({
+				items: cursor ? [] : [
+					makeRemoteFile(shared, { size: 64 }),
+					makeRemoteFile(cloudOnly),
+				],
+				deltaLink: 'refreshed-cursor',
+			}));
+			(mockApp.vault.getFiles as Mock).mockReturnValue([makeTFile(shared, 10, 2_000)]);
+			mockApp.vault.getAbstractFileByPath.mockImplementation((path) =>
+				path === shared ? makeTFile(shared, 10, 2_000) : null
+			);
+
+			await syncEngine.performSync();
+
+			expect(mockClient.getDelta).toHaveBeenCalledWith(undefined, '/remote/root');
+			expect(mockFileOps.uploadFile).not.toHaveBeenCalled();
+			expect(queue.getAll()).toEqual([expect.objectContaining({ path: shared })]);
+			expect(mockFileOps.downloadFile).toHaveBeenCalledWith(cloudOnly + '-id');
+			expect(mockApp.vault.adapter.writeBinary).toHaveBeenCalledWith(cloudOnly, expect.any(ArrayBuffer));
+
+			const content = transition === 'upgrade' ? 'readme?.md\ndraft?.md\ndraft?.md' : '';
+			mockApp.vault.adapter.read.mockResolvedValue('# comment\n' + content);
+			stateManager.loadState(JSON.parse(JSON.stringify(stateManager.prepareForSave())));
+			await syncEngine.performSync();
+
+			expect(mockClient.getDelta).toHaveBeenLastCalledWith('refreshed-cursor', '/remote/root');
+		}
+	);
 
 	it('filters deeply nested .obsidian paths from remote changes', async () => {
 		stateManager.setLastSyncTime(Date.now());
@@ -2071,6 +2137,7 @@ describe('SyncEngine', () => {
 		});
 		mockApp.vault.getAbstractFileByPath.mockReturnValue(makeTFile('keep.md', 10, Date.now()));
 
+		await seedCurrentIgnoreRules(syncEngine, stateManager);
 		await syncEngine.performSync();
 
 		expect(mockFileOps.downloadFile).toHaveBeenCalledTimes(1);
@@ -2983,6 +3050,7 @@ describe('SyncEngine large-delete circuit breaker', () => {
 		mockFileOps.downloadFile.mockRejectedValueOnce(new Error('Download unavailable'));
 		mockFileOps.downloadFile.mockResolvedValue(newContent);
 
+		await seedCurrentIgnoreRules(engine, stateManager);
 		await engine.performSync();
 		expect(mockFileOps.downloadFile).toHaveBeenCalledWith('a-id');
 		expect(mockApp.vault.adapter.writeBinary).not.toHaveBeenCalled();

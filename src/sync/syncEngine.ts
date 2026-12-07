@@ -239,6 +239,7 @@ type ReconcileResult = 'completed' | 'cancelled';
 interface IgnoreMatchers {
 	defaults: Ignore;
 	custom: Ignore;
+	fingerprint: string;
 }
 
 /**
@@ -529,12 +530,17 @@ export class SyncEngine {
 			// Phase 1: Collect local dirty files, filtering out .syncIgnore matches
 			const ignoreMatchers = await this.loadIgnoreMatchers();
 			const isFirstSync = this.stateManager.isFirstSync();
+			const ignoreRulesChanged = !isFirstSync &&
+				this.stateManager.getIgnoreRulesFingerprint() !== ignoreMatchers.fingerprint;
+			if (ignoreRulesChanged) {
+				logger.info('.syncIgnore rules changed — re-enumerating OneDrive before syncing');
+			}
 			const localScan = await this.gatherLocalChanges(ignoreMatchers);
 
 			// Phase 2: Fetch remote delta changes from OneDrive, expand folder
 			// deletes into per-file deletes, and filter by sync scope
 			const { remoteChanges, deltaResponse, obsidianDeltaResponse, deletedFolderPaths, folderMoves } =
-				await this.fetchAndFilterRemoteChanges(ignoreMatchers, progress);
+				await this.fetchAndFilterRemoteChanges(ignoreMatchers, progress, ignoreRulesChanged);
 
 			const { retries, attemptedPaths } = await this.planReconcileRetries(ignoreMatchers);
 			const retryPaths = new Set(retries.map(({ path }) => path));
@@ -593,7 +599,8 @@ export class SyncEngine {
 				plannableRemoteChanges,
 				isFirstSync,
 				reenteredFolders,
-				configPathEntering
+				configPathEntering,
+				ignoreRulesChanged
 			);
 			operations.push(...retries);
 
@@ -649,10 +656,13 @@ export class SyncEngine {
 					}
 				}
 				this.stateManager.setDeviceSyncScope(completedScope);
+				this.stateManager.setIgnoreRulesFingerprint(ignoreMatchers.fingerprint);
 				this.stateManager.setPendingRemoteItems([...pendingItems.values()]);
 				this.stateManager.setDeltaLink(deltaResponse.deltaLink, true);
 				if (obsidianDeltaResponse) {
 					this.stateManager.setObsidianDeltaLink(obsidianDeltaResponse.deltaLink);
+				} else if (ignoreRulesChanged) {
+					this.stateManager.setObsidianDeltaLink(undefined);
 				}
 				this.stateManager.setLastSyncTime(Date.now());
 			};
@@ -1382,15 +1392,16 @@ export class SyncEngine {
 	 */
 	private async fetchAndFilterRemoteChanges(
 		ignoreMatchers: IgnoreMatchers,
-		progress: ProgressFn
+		progress: ProgressFn,
+		ignoreRulesChanged: boolean
 	): Promise<RemoteChangesResult> {
 		progress(t('progress.fetchingRemoteChanges'));
 		this.retireLegacyUnscopedDeltaLink();
-		const deltaLink = this.stateManager.getDeltaLink();
+		const deltaLink = ignoreRulesChanged ? undefined : this.stateManager.getDeltaLink();
 		const shouldSyncObsidianScope = this.hasConfigScope();
 		const isFirstSync = this.stateManager.isFirstSync();
 		logger.info(`Delta query: isFirstSync=${isFirstSync}, hasDeltaLink=${!!deltaLink}`);
-		const obsidianDeltaLink = this.stateManager.getObsidianDeltaLink();
+		const obsidianDeltaLink = ignoreRulesChanged ? undefined : this.stateManager.getObsidianDeltaLink();
 		// The two delta streams are independent — fetch them in parallel
 		const [deltaResponse, obsidianDeltaResponse] = await Promise.all([
 			this.oneDriveClient.getDelta(deltaLink, this.remoteRoot),
@@ -1806,7 +1817,8 @@ export class SyncEngine {
 		remoteChanges: OneDriveItem[],
 		isFirstSync: boolean,
 		reenteredFolders: readonly string[],
-		configPathEntering: ((path: string) => boolean) | undefined
+		configPathEntering: ((path: string) => boolean) | undefined,
+		ignoreRulesChanged: boolean
 	) {
 		const operations: SyncOperation[] = [];
 		const comparisonFailures = new Set<string>();
@@ -1830,14 +1842,16 @@ export class SyncEngine {
 			}
 		}
 
-		// Paths returning to scope have no shared base. Compare any surviving
-		// local file with the current remote item before processing dirty events.
+		// Paths returning to scope have no shared base. An ignore-rule change can
+		// admit any untracked path, so compare overlaps before processing dirty events.
 		const comparedPaths = new Set<string>();
 		for (const [path, item] of remoteByPath) {
-			if (!item.file || item.deleted || this.stateManager.getFileState(path)) continue;
+			if (!item.file || item.deleted) continue;
+			const knownState = this.stateManager.getFileState(path);
 			const pendingComparison = pendingComparisonPaths.has(path) || pendingComparisonIds.has(item.id);
+			if (knownState && (knownState.oneDriveId || (!ignoreRulesChanged && !pendingComparison))) continue;
 			const configEntering = configPathEntering?.(path) || (pendingComparison && this.isObsidianPath(path));
-			if (!configEntering && !pendingComparison &&
+			if (!ignoreRulesChanged && !configEntering && !pendingComparison &&
 				!reenteredFolders.some((folder) => path === folder || path.startsWith(`${folder}/`))) continue;
 			scopeComparisonPaths.add(path);
 			let localStat: Awaited<ReturnType<typeof this.getLocalFileStat>>;
@@ -1847,7 +1861,7 @@ export class SyncEngine {
 				localStat = await this.getLocalFileStat(path, this.app.vault.getAbstractFileByPath(path));
 				if (!localStat) {
 					// Stale events from before the opt-in must not suppress a fresh download.
-					if (configEntering) comparedPaths.add(path);
+					if (ignoreRulesChanged || configEntering || pendingComparison) comparedPaths.add(path);
 					continue;
 				}
 				localContent = configEntering && (item.size === undefined || item.size === localStat.size)
@@ -1865,7 +1879,7 @@ export class SyncEngine {
 						localBytes.every((byte, index) => byte === remoteBytes[index]);
 				}
 			} catch (error) {
-				logger.warn(`Could not compare re-enabled config file ${path}; will retry next sync`, error);
+				logger.warn(`Could not compare file entering sync scope ${path}; will retry next sync`, error);
 				comparisonFailures.add(path);
 				remoteByPath.delete(path);
 				comparedPaths.add(path);
@@ -3489,23 +3503,30 @@ export class SyncEngine {
 
 	private async loadIgnoreMatchers(): Promise<IgnoreMatchers> {
 		const defaults = ignore({ ignorecase: false }).add(SyncEngine.DEFAULT_IGNORE_PATTERNS);
-		const custom = ignore({ ignorecase: false });
+		let patterns: string[] = [];
 
 		try {
 			const content = await this.app.vault.adapter.read('.syncIgnore');
 			if (typeof content === 'string') {
-				const patterns = content
+				patterns = content
 					.split(/\r?\n/)
 					.map((line) => line.trim())
 					.filter((line) => line.length > 0 && !line.startsWith('#') && !line.startsWith('!'))
-					.map((line) => line.replace(/^\.\//, '').replace(/^([#!])/, '\\$1'));
-				custom.add(patterns);
+					.map((line) => normalizePath(line).replace(/^\.\//, '').replace(/^([#!])/, '\\$1'));
 			}
 		} catch {
 			// Ignore missing or unreadable .syncIgnore files
 		}
 
-		return { defaults, custom };
+		const custom = ignore({ ignorecase: false }).add(patterns);
+		// Exclusion order and duplicate rules cannot affect matching without negation.
+		const rules = [...new Set(patterns)].sort();
+		const fingerprint = hashContent(new TextEncoder().encode(JSON.stringify([
+			1, // Bump when the matcher semantics change.
+			SyncEngine.DEFAULT_IGNORE_PATTERNS,
+			rules,
+		])));
+		return { defaults, custom, fingerprint };
 	}
 
 	private shouldIgnorePath(path: string, ignoreMatchers: IgnoreMatchers, isFolder = false): boolean {

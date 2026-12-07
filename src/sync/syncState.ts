@@ -127,6 +127,7 @@ export class SyncStateManager {
 		pendingRemoteItems?: SyncState['pendingRemoteItems'];
 		pendingReconcileOperations?: SyncState['pendingReconcileOperations'];
 		deviceSyncScope?: SyncState['deviceSyncScope'];
+		ignoreRulesFingerprint?: string;
 	}): void {
 		if (!data) {
 			this.state = {
@@ -159,6 +160,7 @@ export class SyncStateManager {
 				isVaultRelativePath(path)
 			),
 			deviceSyncScope: data.deviceSyncScope,
+			ignoreRulesFingerprint: data.ignoreRulesFingerprint,
 		};
 		this.rebuildIndexes();
 		this.sanitizeDuplicateRemoteIds();
@@ -186,6 +188,7 @@ export class SyncStateManager {
 		pendingRemoteItems?: SyncState['pendingRemoteItems'];
 		pendingReconcileOperations?: SyncState['pendingReconcileOperations'];
 		deviceSyncScope?: SyncState['deviceSyncScope'];
+		ignoreRulesFingerprint?: string;
 	} {
 		return {
 			lastSyncTime: this.state.lastSyncTime,
@@ -197,6 +200,7 @@ export class SyncStateManager {
 			pendingRemoteItems: this.state.pendingRemoteItems,
 			pendingReconcileOperations: this.state.pendingReconcileOperations,
 			deviceSyncScope: this.state.deviceSyncScope,
+			ignoreRulesFingerprint: this.state.ignoreRulesFingerprint,
 		};
 	}
 
@@ -223,6 +227,14 @@ export class SyncStateManager {
 
 	setDeviceSyncScope(scope: SyncState['deviceSyncScope']): void {
 		this.state.deviceSyncScope = scope;
+	}
+
+	getIgnoreRulesFingerprint(): string | undefined {
+		return this.state.ignoreRulesFingerprint;
+	}
+
+	setIgnoreRulesFingerprint(fingerprint: string): void {
+		this.state.ignoreRulesFingerprint = fingerprint;
 	}
 
 	/**
