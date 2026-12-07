@@ -1594,6 +1594,7 @@ describe('SyncEngine', () => {
 		mockEventManager.getDirtyFiles.mockReturnValue([{ path, type: LocalChangeType.CREATE }]);
 		mockFileOps.uploadFile.mockRejectedValue(new OneDriveError('name exists', undefined, 409));
 
+		await seedCurrentIgnoreRules(syncEngine, stateManager);
 		await syncEngine.performSync();
 		expect(stateManager.getDeltaLink()).toBeUndefined();
 		expect(mockFileOps.uploadFile).toHaveBeenCalledExactlyOnceWith(
