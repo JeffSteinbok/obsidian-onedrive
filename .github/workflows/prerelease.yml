@@ -168,7 +168,7 @@ jobs:
             <<< "$PREDICATE" > "$RUNNER_TEMP/beta-provenance.json"
 
       - name: Attest build artifacts
-        uses: actions/attest@ce27ba3b4a9a139d9a20a4a07d69fabb52f1e5bc # v2.4.0
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           predicate-type: ${{ steps.provenance.outputs.predicate-type }}
           predicate-path: ${{ runner.temp }}/beta-provenance.json
