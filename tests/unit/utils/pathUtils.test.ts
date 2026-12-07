@@ -16,8 +16,6 @@ import {
 	getParentPath,
 	getFileName,
 	getFileExtension,
-	getFileNameWithoutExtension,
-	sanitizeFileName,
 	createConflictFileName,
 	isConflictCopyPath,
 	toOneDrivePath,
@@ -81,37 +79,6 @@ describe('pathUtils', () => {
 
 		it('should return empty string for files without extension', () => {
 			expect(getFileExtension('README')).toBe('');
-		});
-	});
-
-	describe('getFileNameWithoutExtension', () => {
-		it('should return filename without extension', () => {
-			expect(getFileNameWithoutExtension('file.txt')).toBe('file');
-			expect(getFileNameWithoutExtension('archive.tar.gz')).toBe('archive.tar');
-		});
-
-		it('should return full name for files without extension', () => {
-			expect(getFileNameWithoutExtension('README')).toBe('README');
-		});
-	});
-
-	describe('sanitizeFileName', () => {
-		it('should remove invalid characters', () => {
-			expect(sanitizeFileName('file<name>.txt')).toBe('file_name_.txt');
-			expect(sanitizeFileName('file|name')).toBe('file_name');
-		});
-
-		it('should handle reserved names', () => {
-			expect(sanitizeFileName('con')).toBe('_con');
-			expect(sanitizeFileName('CON')).toBe('_CON');
-		});
-
-		it('should remove leading/trailing dots and spaces', () => {
-			expect(sanitizeFileName('  .file.txt  ')).toBe('file.txt');
-		});
-
-		it('should return "unnamed" for empty result', () => {
-			expect(sanitizeFileName('...')).toBe('unnamed');
 		});
 	});
 

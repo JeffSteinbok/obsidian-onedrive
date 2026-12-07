@@ -516,14 +516,3 @@ export class RateLimitError extends OneDriveError {
 		this.name = 'RateLimitError';
 	}
 }
-
-export class SyncError extends Error {
-	constructor(
-		message: string,
-		public path?: string,
-		public operation?: string
-	) {
-		super(message);
-		this.name = 'SyncError';
-	}
-}

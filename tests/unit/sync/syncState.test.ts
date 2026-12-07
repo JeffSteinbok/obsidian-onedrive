@@ -162,13 +162,6 @@ describe('SyncStateManager', () => {
 			expect(stateManager.getObsidianDeltaLink()).toBe('obsidian-delta-456');
 		});
 
-		it('should clear delta link', () => {
-			stateManager.setDeltaLink('delta-123');
-			stateManager.clearDeltaLink();
-
-			expect(stateManager.getDeltaLink()).toBeUndefined();
-		});
-
 		it('should clear all state and reset to initial values', () => {
 			stateManager.setLastSyncTime(123);
 			stateManager.setDeltaLink('delta');

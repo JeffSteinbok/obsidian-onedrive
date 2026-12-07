@@ -457,20 +457,6 @@ export class SyncStateManager {
 	}
 
 	/**
-	 * Reset for a full re-scan. Clears delta cursors (main + .obsidian),
-	 * fileStates and lastSyncTime so the next sync re-reads everything from
-	 * server and recomputes local↔remote correspondences from scratch.
-	 *
-	 * Note: cleared state means etag/hash checks will not short-circuit, so
-	 * size-match heuristics in the first-sync planner will be used to avoid
-	 * unnecessary re-downloads.
-	 */
-	clearDeltaLink(): void {
-		// Alias for clearState() - kept for backwards compatibility
-		this.clearState();
-	}
-
-	/**
 	 * Clear all state (delta links, file states, folder states, last sync time).
 	 * Use when resetting sync or switching remote paths.
 	 */

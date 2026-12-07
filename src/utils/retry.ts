@@ -5,16 +5,6 @@
 import { logger } from './logger';
 import { isRetryableError, getRetryDelay } from './errors';
 
-type DecoratedAsyncMethod = (this: object, ...args: unknown[]) => Promise<unknown>;
-
-function getDecoratedMethod(descriptor: PropertyDescriptor): DecoratedAsyncMethod {
-	if (typeof descriptor.value !== 'function') {
-		throw new Error('Decorator can only be applied to methods');
-	}
-
-	return descriptor.value as DecoratedAsyncMethod;
-}
-
 import { timerApi } from './timerApi';
 
 export interface RetryOptions {
@@ -105,19 +95,4 @@ export async function retryWithBackoff<T>(
  */
 export function sleep(ms: number): Promise<void> {
 	return new Promise((resolve) => timerApi.setTimeout(resolve, ms));
-}
-
-/**
- * Decorator to automatically retry failed async methods
- */
-export function retry(options: RetryOptions = {}) {
-	return function (target: unknown, propertyKey: string, descriptor: PropertyDescriptor) {
-		const originalMethod = getDecoratedMethod(descriptor);
-
-		descriptor.value = async function (this: object, ...args: unknown[]) {
-			return retryWithBackoff(() => Reflect.apply(originalMethod, this, args), options);
-		};
-
-		return descriptor;
-	};
 }
