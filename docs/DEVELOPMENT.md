@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- Node.js 18+ (recommend 20.x)
+- Node.js 24 (the version used in CI)
 - npm
 - Obsidian (for testing)
 
@@ -11,7 +11,7 @@
 ```bash
 git clone https://github.com/JeffSteinbok/obsidian-onedrive.git
 cd obsidian-onedrive
-npm install
+npm ci
 ```
 
 ## Commands
@@ -33,16 +33,16 @@ obsidian-onedrive/
 ├── src/
 │   ├── auth/          # Authentication (Device Code Flow, token storage)
 │   ├── api/           # OneDrive API client (Graph API, chunked upload)
+│   ├── i18n/          # Localization and translations
 │   ├── sync/          # Sync engine (event manager, conflict resolver)
 │   ├── ui/            # User interface (settings, status bar, modals)
 │   ├── utils/         # Utilities (errors, logger, retry, path utils)
 │   ├── constants.ts   # Constants (endpoints, scopes, client ID)
+│   ├── main.ts        # Plugin entry point
 │   └── types.ts       # TypeScript interfaces
 ├── tests/
 │   ├── unit/          # Unit tests
-│   ├── integration/   # Integration tests
 │   └── fixtures/      # Test fixtures
-├── main.ts            # Plugin entry point
 ├── manifest.json      # Plugin manifest
 └── package.json       # Dependencies and scripts
 ```

@@ -21,7 +21,7 @@ Sync your Obsidian vault with **OneDrive**. Zero-config for personal Microsoft a
 - **Zero-Configuration for Personal Accounts** — No Azure AD app registration needed. Just click connect and authenticate.
 - **Work and School Accounts** — Entra ID (Microsoft 365 Business/Enterprise) accounts are supported with your own app registration. See [Advanced Usage](docs/ADVANCED.md#account-types).
 - **Mobile-First** — Device Code Flow works on iOS and Android with no redirects.
-- **Event-Driven Sync** — Syncs on file changes, not polling. Great for battery life.
+- **Automatic Sync** — Syncs on local file changes and checks for OneDrive changes every 5 minutes by default.
 - **Bidirectional** — Automatic two-way sync with configurable conflict resolution.
 - **Two Access Modes** — App Folder (secure, isolated) or Full Access (shareable, flexible location).
 - **Pull-Only Mode** — (Experimental) One-way sync from OneDrive for read-only vaults or backup recovery.
@@ -29,7 +29,7 @@ Sync your Obsidian vault with **OneDrive**. Zero-config for personal Microsoft a
 ## Why this over native OneDrive file sync?
 
 - **Skips device-specific clutter** — workspace UI state files (`.obsidian/workspace*.json`) are intentionally excluded.
-- **Faster content sync behavior** — sync is event-driven on vault file changes instead of waiting for generic file-system polling cycles.
+- **Faster content sync behavior** — local vault changes can trigger a sync before the next scheduled check.
 - **Built-in merge/conflict handling** — choose overwrite, duplicate, or manual resolution instead of relying on last-writer-wins file sync behavior.
 
 ## 🚀 Installation
@@ -53,7 +53,7 @@ Sync your Obsidian vault with **OneDrive**. Zero-config for personal Microsoft a
 
 ### Manual
 
-1. Download `main.js` and `manifest.json` from the [latest release](https://github.com/JeffSteinbok/obsidian-onedrive/releases)
+1. Download `main.js`, `manifest.json`, and `styles.css` from the [latest release](https://github.com/JeffSteinbok/obsidian-onedrive/releases)
 2. Place them in `.obsidian/plugins/onedrive-sync/`
 3. Enable the plugin in Settings → Community Plugins
 
@@ -71,7 +71,8 @@ Sync your Obsidian vault with **OneDrive**. Zero-config for personal Microsoft a
 
 | Setting                  | Description                                                                                                                                                               |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Sync Interval**        | Set to 0 for manual-only sync (recommended for battery)                                                                                                                   |
+| **Automatic Sync Interval** | Checks for changes every 5 minutes by default. Set to 0 to disable periodic sync. |
+| **Sync on File Change** | Enabled by default. Local changes can trigger a sync even when the periodic interval is 0. For manual-only sync, also turn off this setting and set Startup Sync Delay to 0. |
 | **Delay Before Syncing Changes** | How long to wait after your last edit before auto-syncing (3s default, up to 60s). Longer delays batch continuous editing into fewer syncs |
 | **Startup Sync Delay**   | Delay before the first sync after the plugin finishes initializing (0 = disabled, 10s recommended)                                                                                                      |
 | **Conflict Resolution**  | Last write wins (default), create duplicate, or manual                                                                                                                    |
@@ -81,7 +82,7 @@ Sync your Obsidian vault with **OneDrive**. Zero-config for personal Microsoft a
 | **Sync CSS Snippets**    | Optional — sync CSS snippets from `.obsidian/snippets/` to keep custom styles consistent across devices                                                                   |
 | **Sync Bookmarks**       | Optional — sync `.obsidian/bookmarks.json` to keep bookmarks consistent across devices                                                                                    |
 | **Pull-Only Mode**       | (Experimental) Download changes from OneDrive but never upload local edits. Useful for read-only vaults or backup recovery. Enable under Settings → Experimental          |
-| **Debug Logging**        | Enable for troubleshooting. Writes a daily note under `_OneDriveSyncLogs/YYYY-MM-DD.md` (device-local, never synced), stamped with the plugin version and current config |
+| **Debug Logging**        | Enable for troubleshooting. Writes a daily log under `_OneDriveSyncLogs/YYYY-MM-DD.log` (device-local, never synced), stamped with the plugin version and current config. Keeps today’s logs and the previous 13 days |
 
 For advanced settings (reset sync token, reconcile from cloud, custom client ID, experimental performance options), see [Advanced Usage](docs/ADVANCED.md).
 
@@ -91,9 +92,11 @@ Available via the command palette (`Ctrl/Cmd+P`):
 
 - **Sync now** — trigger a manual sync immediately
 - **Connect to OneDrive** / **Disconnect from OneDrive** — manage authentication
-- **Force full sync (re-download everything)** — clear sync state and re-pull all files from cloud
+- **Force full sync (rebuild sync state)** — clear sync state and immediately run a normal first sync. Matching files are kept in place.
 - **Reconcile from cloud (cloud-as-truth recovery)** — destructive recovery; see Reset vs. Reconcile below
+- **Force upload local to cloud (overwrite everything on OneDrive)** — treat the local vault as authoritative for files in sync scope. Upload local changes and delete cloud-only files.
 - **Show sync conflicts** — open the conflict resolution view
+- **DEV: Create test conflict (for testing conflict UI)** — create a sample conflict to exercise the conflict resolution view
 
 ### Reset vs. Reconcile — which one?
 
@@ -104,7 +107,7 @@ Available via the command palette (`Ctrl/Cmd+P`):
 | "I have files that pre-date the plugin and they need to be in cloud" | **Reset sync token**     |
 | "Vault has cruft that doesn't exist in OneDrive — wipe it"           | **Reconcile from cloud** |
 
-**Reset sync token** is upload-biased: local always wins, so any local-only file gets pushed to cloud on the next sync. **Reconcile from cloud** is the opposite: cloud always wins, local-only files get deleted (with a confirmation prompt for large deletes). Empty folders left behind by reconcile are pruned automatically — except folders that also exist in OneDrive.
+**Reset sync token** makes the next run an upload-biased first sync. Local-only files in scope are uploaded to OneDrive. **Reconcile from cloud** treats OneDrive as authoritative for files in scope. It deletes local-only files, with a confirmation prompt for large deletes. Empty folders can remain after reconcile.
 
 ### Files always excluded from sync
 
@@ -146,7 +149,7 @@ To switch modes: Settings → OneDrive Sync → Access Mode, then disconnect and
 This plugin is designed with mobile as a **primary target**:
 
 - **Device Code Flow** — no custom URL schemes or redirects needed
-- **Event-Driven Sync** — only syncs when files change (battery-efficient)
+- **Automatic Sync** — local file changes and periodic checks can trigger sync. Both triggers are configurable.
 - **iOS**: Use Safari to complete authentication
 - **Android**: Use Chrome or your default browser
 
