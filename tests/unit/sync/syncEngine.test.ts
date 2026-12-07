@@ -1928,25 +1928,37 @@ describe('SyncEngine', () => {
 		expect(stateManager.getObsidianDeltaLink()).toBe('obsidian-delta-new');
 	});
 
-	it('filters remote changes using .syncIgnore patterns', async () => {
+	it.each([
+		['private/', 'private/secret.md', true],
+		['private/', 'private/sub/secret.md', true],
+		['private/', 'notes/private/secret.md', true],
+		['*.tmp', 'notes/draft.tmp', true],
+		['*.tmp', 'notes/draft.tmp.md', false],
+		['notes/*.md', 'notes/draft.md', true],
+		['notes/*.md', 'notes/sub/draft.md', false],
+		['notes/**', 'notes/sub/draft.md', true],
+		['./notes/[draft].md', 'notes/[draft].md', false],
+		['/notes/[draft].md', 'notes/d.md', true],
+		['# draft.md', 'draft.md', false],
+		['!draft.md', 'draft.md', false],
+	])('applies .syncIgnore pattern %s to %s (ignored: %s)', async (pattern, path, ignored) => {
 		stateManager.setLastSyncTime(Date.now());
-		mockApp.vault.adapter.read.mockResolvedValue('private/\n*.tmp');
+		mockApp.vault.adapter.read.mockResolvedValue(pattern);
 		mockClient.getDelta.mockResolvedValue({
-			items: [
-				makeRemoteFile('private/secret.md', { id: 'private-id' }),
-				makeRemoteFile('private/sub/secret.md', { id: 'private-nested-id' }),
-				makeRemoteFile('notes/draft.tmp', { id: 'tmp-id' }),
-				makeRemoteFile('notes/keep.md', { id: 'keep-id' }),
-			],
+			items: [makeRemoteFile(path, { id: 'remote-id' })],
 			deltaLink: 'delta-link-2',
 		});
-		mockApp.vault.getAbstractFileByPath.mockReturnValue(makeTFile('notes/keep.md', 10, Date.now()));
+		mockApp.vault.getAbstractFileByPath.mockReturnValue(makeTFile(path, 10, Date.now()));
 
 		await syncEngine.performSync();
 
-		expect(mockFileOps.downloadFile).toHaveBeenCalledTimes(1);
-		expect(mockFileOps.downloadFile).toHaveBeenCalledWith('keep-id');
-		expect(mockApp.vault.adapter.writeBinary).toHaveBeenCalledWith('notes/keep.md', expect.any(ArrayBuffer));
+		expect(mockApp.vault.adapter.read).toHaveBeenCalledWith('.syncIgnore');
+		if (ignored) {
+			expect(mockFileOps.downloadFile).not.toHaveBeenCalled();
+		} else {
+			expect(mockFileOps.downloadFile).toHaveBeenCalledExactlyOnceWith('remote-id');
+			expect(mockApp.vault.adapter.writeBinary).toHaveBeenCalledWith(path, expect.any(ArrayBuffer));
+		}
 	});
 
 	it.each([
