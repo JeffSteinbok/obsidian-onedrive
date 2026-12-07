@@ -67,27 +67,28 @@ describe('pluginListGuard', () => {
 		);
 	});
 
-	it('rewrites malformed json with only the current plugin id', async () => {
-		const adapter = {
-			exists: vi.fn().mockResolvedValue(true),
-			read: vi.fn().mockResolvedValue('{not json'),
-			write: vi.fn().mockResolvedValue(undefined),
-		};
-		const log = {
-			warn: vi.fn(),
-			info: vi.fn(),
-		};
+	it.each(['["calendar",', '{"plugins":["calendar"]}', 'null'])(
+		'warns and leaves an invalid community plugin list untouched (%s)',
+		async (raw) => {
+			const adapter = {
+				exists: vi.fn().mockResolvedValue(true),
+				read: vi.fn().mockResolvedValue(raw),
+				write: vi.fn(),
+			};
+			const log = {
+				warn: vi.fn(),
+				info: vi.fn(),
+			};
+			await ensureSelfInCommunityPluginsList(adapter, 'onedrive-sync', '.obsidian', log);
 
-		await ensureSelfInCommunityPluginsList(adapter, 'onedrive-sync', '.obsidian', log);
-
-		expect(log.warn).toHaveBeenCalledWith(
-			'community-plugins.json is malformed; rewriting with just onedrive-sync'
-		);
-		expect(adapter.write).toHaveBeenCalledWith(
-			getCommunityPluginsListPath('.obsidian'),
-			JSON.stringify(['onedrive-sync'], null, 2)
-		);
-	});
+			expect(log.warn).toHaveBeenCalledWith(
+				'Failed to self-heal community-plugins.json:',
+				expect.any(Error)
+			);
+			expect(adapter.write).not.toHaveBeenCalled();
+			expect(log.info).not.toHaveBeenCalled();
+		}
+	);
 
 	it('logs and swallows adapter errors', async () => {
 		const error = new Error('disk full');
