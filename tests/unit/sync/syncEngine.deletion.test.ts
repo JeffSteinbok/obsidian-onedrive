@@ -730,9 +730,15 @@ describe('SyncEngine deletion permutations', () => {
 				makeTFile('replace.md', 10),
 			];
 			mockApp.vault.getFiles.mockReturnValue(localFiles);
+			const getLocalFile = (path: string) => localFiles.find((file) => file.path === path);
 			mockApp.vault.getAbstractFileByPath.mockImplementation(
-				(path: string) => localFiles.find((file) => file.path === path) ?? null
+				(path: string) => getLocalFile(path) ?? null
 			);
+			// Approved replacements verify that the on-disk file still matches the planned version.
+			mockApp.vault.adapter.stat.mockImplementation(async (path: string) => {
+				const file = getLocalFile(path);
+				return file ? { ...file.stat, type: 'file' } : null;
+			});
 			mockClient.listAllItems.mockResolvedValue([
 				makeRemoteFile('notes/keep.md', { size: 10 }),
 				makeRemoteFile('remote-only.md'),
@@ -779,7 +785,12 @@ describe('SyncEngine deletion permutations', () => {
 			expect(stateManager.getDeltaLink()).toBe('delta-link-next');
 			if (fromCloud) {
 				expect(mockApp.fileManager.trashFile).toHaveBeenCalledWith(localFiles[1]);
-				expect(mockFileOps.downloadFile).toHaveBeenCalled();
+				expect(mockApp.vault.adapter.writeBinary).toHaveBeenCalledWith(
+					'remote-only.md', expect.any(ArrayBuffer)
+				);
+				expect(mockApp.vault.adapter.writeBinary).toHaveBeenCalledWith(
+					'replace.md', expect.any(ArrayBuffer)
+				);
 			} else {
 				expect(mockFileOps.deleteFile).toHaveBeenCalledWith('remote-only.md-id');
 				expect(mockFileOps.uploadFile).toHaveBeenCalled();
