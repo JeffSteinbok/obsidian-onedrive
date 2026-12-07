@@ -1,5 +1,7 @@
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const workflow = readFileSync('.github/workflows/release.yml', 'utf8');
@@ -9,6 +11,32 @@ const releaseSteps = workflow
 	.slice(1);
 
 describe('stable release workflow', () => {
+	it.each([
+		['2.3.0-beta.1', '2.2.1', '2.3.0-beta.1'],
+		['2.3.0-beta.1', '2.3.0', '2.3.0'],
+		['2.9.0-beta.1', '2.10.0', '2.10.0'],
+	])('updates beta %s for stable %s to %s', (betaVersion, stableVersion, expectedVersion) => {
+		const bump = releaseSteps.find((step) => step.startsWith('name: Bump version'));
+		const script = bump
+			?.split("          node --input-type=module <<'JS'\n")[1]
+			?.split('\n          JS')[0];
+		expect(script).toBeDefined();
+		const dir = mkdtempSync(join(tmpdir(), 'stable-release-'));
+		try {
+			writeFileSync(join(dir, 'manifest-beta.json'), JSON.stringify({ version: betaVersion }));
+			writeFileSync(join(dir, 'manifest.json'), JSON.stringify({ version: stableVersion }));
+			const result = spawnSync(process.execPath, ['--input-type=module'], {
+				cwd: dir,
+				input: script,
+			});
+			expect(result.status).toBe(0);
+			const manifest = JSON.parse(readFileSync(join(dir, 'manifest-beta.json'), 'utf8'));
+			expect(manifest.version).toBe(expectedVersion);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
 	it('completes the build and attestation before pushing the version and tag', () => {
 		const build = releaseSteps.findIndex((step) => step.includes('run: npm run build'));
 		const attest = releaseSteps.findIndex((step) =>
