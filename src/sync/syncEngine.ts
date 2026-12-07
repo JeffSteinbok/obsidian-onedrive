@@ -3796,18 +3796,20 @@ export class SyncEngine {
 					`(localOnly=${localOnly.length} deletes, remoteOnly=${remoteOnly.length} downloads, sizeMismatch=${sizeMismatch.length} re-downloads)`
 			);
 
-			// 5. Large-delete confirmation for the destructive side.
-			const threshold = this.getLargeDeleteThreshold();
-			if (threshold > 0 && localOnly.length >= threshold && this.largeDeleteWarningHandler) {
-				logger.warn(
-					`Reconcile would delete ${localOnly.length} local files (threshold ${threshold}). Asking user.`
-				);
+			// Confirm the complete plan before applying file or tracked-state changes.
+			if (operations.length > 0 && this.largeDeleteWarningHandler) {
 				const decision = await this.largeDeleteWarningHandler({
 					localDeleteCount: localOnly.length,
 					remoteDeleteCount: 0,
-					threshold,
 					sampleLocalDeletes: localOnly.slice(0, 10),
 					sampleRemoteDeletes: [],
+					reconcile: {
+						direction: 'from-cloud',
+						addCount: remoteOnly.length,
+						replaceCount: sizeMismatch.length,
+						sampleAdds: remoteOnly.slice(0, 10),
+						sampleReplacements: sizeMismatch.slice(0, 10),
+					},
 				});
 				if (decision !== 'proceed') {
 					logger.info(`Reconcile cancelled by user (${operations.length} ops aborted)`);
@@ -3975,18 +3977,20 @@ export class SyncEngine {
 					`(localOnly=${localOnly.length} uploads, remoteOnly=${remoteOnly.length} deletes, sizeMismatch=${sizeMismatch.length} re-uploads)`
 			);
 
-			// 5. Large-delete confirmation for the destructive side (remote deletes).
-			const threshold = this.getLargeDeleteThreshold();
-			if (threshold > 0 && remoteOnly.length >= threshold && this.largeDeleteWarningHandler) {
-				logger.warn(
-					`Reconcile-to-cloud would delete ${remoteOnly.length} remote files (threshold ${threshold}). Asking user.`
-				);
+			// Confirm the complete plan before applying file or tracked-state changes.
+			if (operations.length > 0 && this.largeDeleteWarningHandler) {
 				const decision = await this.largeDeleteWarningHandler({
 					localDeleteCount: 0,
 					remoteDeleteCount: remoteOnly.length,
-					threshold,
 					sampleLocalDeletes: [],
 					sampleRemoteDeletes: remoteOnly.slice(0, 10),
+					reconcile: {
+						direction: 'to-cloud',
+						addCount: localOnly.length,
+						replaceCount: sizeMismatch.length,
+						sampleAdds: localOnly.slice(0, 10),
+						sampleReplacements: sizeMismatch.slice(0, 10),
+					},
 				});
 				if (decision !== 'proceed') {
 					logger.info(`Reconcile-to-cloud cancelled by user (${operations.length} ops aborted)`);
