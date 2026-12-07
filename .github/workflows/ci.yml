@@ -16,9 +16,8 @@ jobs:
           node-version: '24'
           cache: 'npm'
       - run: npm ci
-      # ESLint also runs the Obsidian community rules.
-
-      - run: npm run lint
+      - name: Lint and validate Obsidian community rules
+        run: npm run lint
       - run: npm run format:check
       - name: Check formatting after a version bump
         run: |

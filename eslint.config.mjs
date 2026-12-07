@@ -18,7 +18,10 @@ export default defineConfig({
 	rules: {
 		'no-console': 'warn',
 		'no-mixed-spaces-and-tabs': ['error', 'smart-tabs'],
+		'prefer-const': 'error',
+		'@typescript-eslint/ban-ts-comment': 'error',
 		'@typescript-eslint/no-explicit-any': 'error',
+		'@typescript-eslint/no-require-imports': 'error',
 		'@typescript-eslint/no-unused-vars': [
 			'error',
 			{ argsIgnorePattern: '^_', varsIgnorePattern: '^_' },
