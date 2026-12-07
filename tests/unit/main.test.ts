@@ -485,6 +485,156 @@ describe('OneDriveSyncPlugin', () => {
 		expect((plugin as any).saveData).toHaveBeenCalledWith(plugin.settings);
 	});
 
+	describe('sync lifecycle', () => {
+		const loadConnected = async (settings = {}) => {
+			mocks.tokenStorage.hasTokens.mockReturnValue(true);
+			vi.mocked(plugin.loadData).mockResolvedValue({
+				accessMode: OneDriveAccessMode.APP_FOLDER,
+				appFolderSubpath: 'OldVault',
+				appFolderSubpathConfirmed: true,
+				remotePath: '/OldVault',
+				startupSyncDelay: 0,
+				...settings,
+			});
+			await plugin.onload();
+		};
+
+		it.each(['sign-in', 'remote folder', 'App Folder'])('stops the previous manager before replacing it after %s', async (change) => {
+			await loadConnected();
+			expect(mocks.eventManager.startListening).toHaveBeenCalledTimes(1);
+
+			if (change === 'sign-in') {
+				mocks.deviceCodeClient.authenticate.mockResolvedValueOnce({
+					access_token: 'at', refresh_token: 'rt', expires_in: 3600,
+				});
+				await plugin.authenticate();
+			} else if (change === 'remote folder') {
+				await plugin.onRemoteFolderChanged({ path: '/NewVault', name: 'NewVault', isShared: false });
+			} else {
+				await plugin.onAppFolderSubpathChanged('NewVault');
+			}
+
+			expect(mocks.eventManager.stopListening).toHaveBeenCalledTimes(1);
+			expect(mocks.EventManager).toHaveBeenCalledTimes(2);
+			expect(mocks.eventManager.startListening).toHaveBeenCalledTimes(2);
+			expect(mocks.eventManager.stopListening.mock.invocationCallOrder[0]).toBeLessThan(
+				mocks.EventManager.mock.invocationCallOrder[1]
+			);
+		});
+
+		it('refuses both folder changes while manual or automatic sync is running', async () => {
+			await loadConnected();
+			mocks.eventManager.isSyncInProgress.mockReturnValue(true);
+
+			await plugin.onRemoteFolderChanged({ path: '/NewVault', name: 'NewVault', isShared: false });
+			await plugin.onAppFolderSubpathChanged('NewVault');
+
+			expect(plugin.settings.remotePath).toBe('/OldVault');
+			expect(plugin.settings.appFolderSubpath).toBe('OldVault');
+			expect(mocks.syncStateManager.clearState).not.toHaveBeenCalled();
+			expect(mocks.eventManager.stopListening).not.toHaveBeenCalled();
+		});
+
+		it('blocks sync while a shared folder change awaits its remote path', async () => {
+			await loadConnected({ accessMode: OneDriveAccessMode.FULL_ACCESS });
+			let finish!: (path: string) => void;
+			mocks.oneDriveClient.resolveSharedFolderPath.mockReturnValueOnce(new Promise((resolve) => {
+				finish = resolve;
+			}));
+
+			const change = plugin.onRemoteFolderChanged({
+				path: '/NewVault',
+				name: 'NewVault',
+				isShared: true,
+				driveId: 'drive-id',
+				itemId: 'item-id',
+			});
+			await plugin.triggerManualSync();
+			await plugin.reconcileToCloud();
+			expect(mocks.eventManager.triggerManualSync).not.toHaveBeenCalled();
+			expect(mocks.syncEngine.reconcileToCloud).not.toHaveBeenCalled();
+			expect(plugin.settings.remotePath).toBe('/OldVault');
+
+			finish('/NewVault');
+			await change;
+			expect(plugin.settings.remotePath).toBe('/NewVault');
+			expect(mocks.syncStateManager.clearState).toHaveBeenCalledOnce();
+		});
+
+		it('refuses a folder change during reconcile and accepts it after reconcile finishes', async () => {
+			await loadConnected();
+			let finish!: () => void;
+			mocks.syncEngine.reconcileFromCloud.mockReturnValueOnce(new Promise<void>((resolve) => {
+				finish = resolve;
+			}));
+			const reconcile = plugin.reconcileFromCloud();
+			await plugin.onAppFolderSubpathChanged('NewVault');
+			expect(mocks.syncStateManager.clearState).not.toHaveBeenCalled();
+
+			finish();
+			await reconcile;
+			await plugin.onAppFolderSubpathChanged('NewVault');
+			expect(mocks.syncStateManager.clearState).toHaveBeenCalledOnce();
+			expect(plugin.settings.appFolderSubpath).toBe('NewVault');
+		});
+
+		it('clears startup sync and detaches the vault log hook on unload', async () => {
+			const setTimeout = vi.spyOn(window, 'setTimeout').mockReturnValue(42);
+			const clearTimeout = vi.spyOn(window, 'clearTimeout');
+			try {
+				await loadConnected({ startupSyncDelay: 10 });
+				await vi.waitFor(() => expect(setTimeout).toHaveBeenCalledWith(expect.any(Function), 10_000));
+
+				plugin.onunload();
+				await plugin.saveSettings();
+
+				expect(clearTimeout).toHaveBeenCalledWith(42);
+				expect(mocks.deviceCodeClient.cancelPolling).toHaveBeenCalledOnce();
+				expect(mocks.eventManager.stopListening).toHaveBeenCalledOnce();
+				expect(mocks.logger.setVaultLogHook).toHaveBeenLastCalledWith(null);
+			} finally {
+				setTimeout.mockRestore();
+				clearTimeout.mockRestore();
+			}
+		});
+
+		it('does not start listeners or a startup timer when initialization finishes after unload', async () => {
+			let finish!: (path: string) => void;
+			mocks.oneDriveClient.resolveAppFolderPath.mockReturnValueOnce(new Promise<string>((resolve) => {
+				finish = resolve;
+			}));
+			const setTimeout = vi.spyOn(window, 'setTimeout');
+			try {
+				await loadConnected({ startupSyncDelay: 10 });
+				plugin.onunload();
+				finish('/Apps/Obsidian');
+				await Promise.resolve();
+				await Promise.resolve();
+
+				expect(mocks.eventManager.startListening).not.toHaveBeenCalled();
+				expect(mocks.eventManager.startPeriodicSync).not.toHaveBeenCalled();
+				expect(setTimeout).not.toHaveBeenCalledWith(expect.any(Function), 10_000);
+			} finally {
+				setTimeout.mockRestore();
+			}
+		});
+
+		it('ignores a sign-in result that arrives after unload', async () => {
+			await plugin.onload();
+			let finish!: (tokens: { access_token: string; refresh_token: string; expires_in: number }) => void;
+			mocks.deviceCodeClient.authenticate.mockReturnValueOnce(new Promise((resolve) => {
+				finish = resolve;
+			}));
+			const authentication = plugin.authenticate();
+			plugin.onunload();
+			finish({ access_token: 'at', refresh_token: 'rt', expires_in: 3600 });
+			await authentication;
+
+			expect(mocks.tokenStorage.setTokens).not.toHaveBeenCalled();
+			expect(mocks.EventManager).not.toHaveBeenCalled();
+		});
+	});
+
 	it('onRemoteFolderChanged resets app settings and plugin sync options for a new folder', async () => {
 		(plugin as any).loadData = vi.fn().mockResolvedValue({
 			syncAppSettings: true,

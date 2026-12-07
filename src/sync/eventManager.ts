@@ -406,6 +406,7 @@ export class EventManager {
 	stopListening(): void {
 		logger.info('Stopping event listeners');
 
+		this.syncRequestedDuringSync = false;
 		this.stopPeriodicSync();
 
 		this.cancelPendingFileChangeSync();

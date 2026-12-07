@@ -121,6 +121,57 @@ describe('DeviceCodeFlowClient', () => {
 		expect(onPending).toHaveBeenCalled();
 	});
 
+	it('cancels authentication while the device code request is outstanding', async () => {
+		let respond!: (response: ReturnType<typeof jsonResponse>) => void;
+		mockRequestUrl.mockReturnValueOnce(new Promise((resolve) => {
+			respond = resolve;
+		}));
+		const client = new DeviceCodeFlowClient();
+		const onDeviceCode = vi.fn();
+		const auth = client.authenticate(onDeviceCode);
+		client.cancelPolling();
+		respond(jsonResponse(200, { device_code: 'dc', expires_in: 900, interval: 5 }));
+
+		await expect(auth).rejects.toThrow('Authentication cancelled');
+		expect(onDeviceCode).not.toHaveBeenCalled();
+		expect(mockRequestUrl).toHaveBeenCalledTimes(1);
+	});
+
+	it('clears the polling timer immediately on cancellation', async () => {
+		const setTimeout = vi.spyOn(window, 'setTimeout');
+		const clearTimeout = vi.spyOn(window, 'clearTimeout');
+		try {
+			mockRequestUrl.mockResolvedValue(jsonResponse(400, { error: 'authorization_pending' }));
+			const client = new DeviceCodeFlowClient();
+			const poll = client.pollForToken('dc', 60, 900);
+			await Promise.resolve();
+			expect(setTimeout).toHaveBeenCalledWith(expect.any(Function), 60_000);
+
+			client.cancelPolling();
+
+			await expect(poll).rejects.toThrow('Authentication cancelled');
+			expect(clearTimeout).toHaveBeenCalledWith(setTimeout.mock.results[0].value);
+			expect(mockRequestUrl).toHaveBeenCalledTimes(1);
+		} finally {
+			setTimeout.mockRestore();
+			clearTimeout.mockRestore();
+		}
+	});
+
+	it('discards a successful response from a cancelled token request', async () => {
+		let respond!: (response: ReturnType<typeof jsonResponse>) => void;
+		mockRequestUrl.mockReturnValueOnce(new Promise((resolve) => {
+			respond = resolve;
+		}));
+		const client = new DeviceCodeFlowClient();
+		const poll = client.pollForToken('dc', 5, 900);
+		client.cancelPolling();
+		respond(jsonResponse(200, { access_token: 'at', refresh_token: 'rt', expires_in: 3600 }));
+
+		await expect(poll).rejects.toThrow('Authentication cancelled');
+		expect(mockRequestUrl).toHaveBeenCalledTimes(1);
+	});
+
 	it('refreshes a token using the injected token endpoint', async () => {
 		const endpoints = resolveOAuthEndpoints('personal', undefined);
 		mockRequestUrl.mockResolvedValue(

@@ -34,7 +34,7 @@ import { DeviceCodeResponse, TokenResponse, AuthenticationError, OneDriveError }
 import { OAuthEndpointSet, OAUTH_ENDPOINTS, OAUTH_SCOPES_APP_FOLDER, DEFAULT_ONEDRIVE_CLIENT_ID } from '../constants';
 import { logger } from '../utils/logger';
 import { parseHttpError } from '../utils/errors';
-import { sleep } from '../utils/retry';
+import { timerApi } from '../utils/timerApi';
 import { mapEntraAuthError } from './entraErrors';
 
 interface OAuthErrorResponse {
@@ -43,7 +43,7 @@ interface OAuthErrorResponse {
 }
 
 export class DeviceCodeFlowClient {
-	private cancelled = false;
+	private polling?: AbortController;
 
 	constructor(
 		private endpoints: OAuthEndpointSet = OAUTH_ENDPOINTS,
@@ -55,7 +55,7 @@ export class DeviceCodeFlowClient {
 	 * Cancel any in-progress polling loop
 	 */
 	cancelPolling(): void {
-		this.cancelled = true;
+		this.polling?.abort();
 	}
 
 	/**
@@ -132,9 +132,20 @@ export class DeviceCodeFlowClient {
 		expiresIn: number,
 		onPending?: () => void
 	): Promise<TokenResponse> {
+		return this.runAuthentication((signal) =>
+			this.poll(deviceCode, interval, expiresIn, signal, onPending)
+		);
+	}
+
+	private async poll(
+		deviceCode: string,
+		interval: number,
+		expiresIn: number,
+		signal: AbortSignal,
+		onPending?: () => void
+	): Promise<TokenResponse> {
 		logger.debug('Starting token polling', { interval, expiresIn });
 
-		this.cancelled = false;
 		const startTime = Date.now();
 		const expiresAt = startTime + expiresIn * 1000;
 		// Abort after this many back-to-back network failures instead of
@@ -144,10 +155,7 @@ export class DeviceCodeFlowClient {
 		let consecutiveNetworkErrors = 0;
 
 		while (Date.now() < expiresAt) {
-			if (this.cancelled) {
-				logger.info('Token polling cancelled');
-				throw new AuthenticationError('Authentication cancelled');
-			}
+			this.checkCancellation(signal);
 
 			try {
 				const response = await requestUrl({
@@ -163,6 +171,8 @@ export class DeviceCodeFlowClient {
 					}).toString(),
 					throw: false,
 				});
+
+				this.checkCancellation(signal);
 
 				if (response.status === 200) {
 					const data = response.json as unknown as TokenResponse;
@@ -202,6 +212,7 @@ export class DeviceCodeFlowClient {
 					);
 				}
 			} catch (error) {
+				this.checkCancellation(signal);
 				if (error instanceof AuthenticationError) {
 					throw error;
 				}
@@ -218,10 +229,47 @@ export class DeviceCodeFlowClient {
 			}
 
 			// Wait before next poll
-			await sleep(interval * 1000);
+			await this.waitForNextPoll(interval * 1000, signal);
 		}
 
+		this.checkCancellation(signal);
 		throw new AuthenticationError('Device code expired. Please try again.');
+	}
+
+	private checkCancellation(signal: AbortSignal): void {
+		if (signal.aborted) {
+			throw new AuthenticationError('Authentication cancelled');
+		}
+	}
+
+	private waitForNextPoll(delay: number, signal: AbortSignal): Promise<void> {
+		this.checkCancellation(signal);
+		return new Promise((resolve) => {
+			const cancel = () => {
+				timerApi.clearTimeout(timeout);
+				resolve();
+			};
+			const timeout = timerApi.setTimeout(() => {
+				signal.removeEventListener('abort', cancel);
+				resolve();
+			}, delay);
+			signal.addEventListener('abort', cancel, { once: true });
+		});
+	}
+
+	private async runAuthentication<T>(run: (signal: AbortSignal) => Promise<T>): Promise<T> {
+		this.cancelPolling();
+		const polling = new AbortController();
+		this.polling = polling;
+		try {
+			const tokens = await run(polling.signal);
+			this.checkCancellation(polling.signal);
+			return tokens;
+		} finally {
+			if (this.polling === polling) {
+				this.polling = undefined;
+			}
+		}
 	}
 
 	/**
@@ -270,20 +318,11 @@ export class DeviceCodeFlowClient {
 		onDeviceCode: (userCode: string, verificationUri: string) => void,
 		onPending?: () => void
 	): Promise<TokenResponse> {
-		// Step 1: Request device code
-		const deviceCodeData = await this.requestDeviceCode();
-
-		// Step 2: Show user code to user
-		onDeviceCode(deviceCodeData.user_code, deviceCodeData.verification_uri);
-
-		// Step 3: Poll for token
-		const tokenData = await this.pollForToken(
-			deviceCodeData.device_code,
-			deviceCodeData.interval,
-			deviceCodeData.expires_in,
-			onPending
-		);
-
-		return tokenData;
+		return this.runAuthentication(async (signal) => {
+			const deviceCode = await this.requestDeviceCode();
+			this.checkCancellation(signal);
+			onDeviceCode(deviceCode.user_code, deviceCode.verification_uri);
+			return this.poll(deviceCode.device_code, deviceCode.interval, deviceCode.expires_in, signal, onPending);
+		});
 	}
 }
