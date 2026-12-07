@@ -3,7 +3,7 @@ export const en = {
 		syncNow: 'Sync now',
 		connect: 'Connect to OneDrive',
 		disconnect: 'Disconnect from OneDrive',
-		forceFullSync: 'Force full sync (re-download everything)',
+		forceFullSync: 'Force full sync (rebuild sync state)',
 		reconcileFromCloud: 'Reconcile from cloud (cloud-as-truth recovery)',
 		reconcileToCloud: 'Force upload local to cloud (overwrite everything on OneDrive)',
 		showConflicts: 'Show sync conflicts',

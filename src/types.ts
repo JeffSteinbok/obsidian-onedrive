@@ -384,7 +384,7 @@ export interface PluginSettings {
 	accessMode: OneDriveAccessMode; // App Folder (default) or Full Access
 
 	// Sync configuration
-	syncInterval: number; // Minutes (0 = manual only)
+	syncInterval: number; // Minutes (0 = periodic sync disabled)
 	syncOnFileChange: boolean; // Trigger sync automatically when files are modified
 	fileChangeSyncDelay: number; // Seconds of quiet after the last change before an auto-sync fires
 	conflictResolution: ConflictResolutionStrategy;
