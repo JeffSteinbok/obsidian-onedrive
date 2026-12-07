@@ -1,14 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { NoticeMock, requestUrlMock } = vi.hoisted(() => ({
-	NoticeMock: vi.fn(function (
-		this: { message: string; timeout?: number },
-		message: string,
-		timeout?: number
-	) {
-		this.message = message;
-		this.timeout = timeout;
-	}),
+const { requestUrlMock } = vi.hoisted(() => ({
 	requestUrlMock: vi.fn(),
 }));
 
@@ -16,15 +8,12 @@ vi.mock('obsidian', async () => {
 	const actual = await vi.importActual<typeof import('obsidian')>('obsidian');
 	return {
 		...actual,
-		Notice: NoticeMock,
 		requestUrl: requestUrlMock,
 	};
 });
 
 import {
 	getRetryDelay,
-	handleAuthErrors,
-	handleSyncErrors,
 	isDeferrableError,
 	isRetryableError,
 	parseHttpError,
@@ -32,111 +21,9 @@ import {
 	wrapOneDriveError,
 } from '../../../src/utils/errors';
 import { AuthenticationError, OneDriveError, RateLimitError } from '../../../src/types';
-import { logger } from '../../../src/utils/logger';
-
-function applyDecorator(
-	decorator: (
-		target: unknown,
-		propertyKey: string,
-		descriptor: PropertyDescriptor
-	) => PropertyDescriptor,
-	propertyKey: string,
-	error: unknown
-): () => Promise<unknown> {
-	const descriptor: PropertyDescriptor = {
-		value: vi.fn().mockRejectedValue(error),
-	};
-
-	decorator({}, propertyKey, descriptor);
-	return descriptor.value as () => Promise<unknown>;
-}
-
 describe('errors utils', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
-		vi.spyOn(logger, 'error').mockImplementation(() => undefined);
-		vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-	});
-
-	describe('handleSyncErrors', () => {
-		it('catches AuthenticationError, logs it, shows a notice, and re-throws', async () => {
-			const error = new AuthenticationError('Token expired', 'invalid_grant');
-			const wrapped = applyDecorator(handleSyncErrors, 'sync', error);
-
-			await expect(wrapped()).rejects.toBe(error);
-			expect(logger.error).toHaveBeenCalledWith('Authentication error during sync:', error);
-			expect(NoticeMock).toHaveBeenCalledWith(
-				'OneDrive authentication failed. Please reconnect in settings.'
-			);
-		});
-
-		it('catches RateLimitError, logs it, shows a retry notice, and re-throws', async () => {
-			const error = new RateLimitError('Too many requests', 120);
-			const wrapped = applyDecorator(handleSyncErrors, 'sync', error);
-
-			await expect(wrapped()).rejects.toBe(error);
-			expect(logger.warn).toHaveBeenCalledWith('Rate limit reached. Retry after 120 seconds');
-			expect(NoticeMock).toHaveBeenCalledWith(
-				'OneDrive rate limit reached. Will retry in 120 seconds...',
-				5000
-			);
-		});
-
-		it('catches OneDriveError, logs it, shows a notice, and re-throws', async () => {
-			const error = new OneDriveError('API failed', 'bad_request', 400);
-			const wrapped = applyDecorator(handleSyncErrors, 'sync', error);
-
-			await expect(wrapped()).rejects.toBe(error);
-			expect(logger.error).toHaveBeenCalledWith('OneDrive API error:', error);
-			expect(NoticeMock).toHaveBeenCalledWith('OneDrive error: API failed', 5000);
-		});
-
-		it('catches unexpected errors, logs them, shows a notice, and re-throws', async () => {
-			const error = new Error('boom');
-			const wrapped = applyDecorator(handleSyncErrors, 'sync', error);
-
-			await expect(wrapped()).rejects.toBe(error);
-			expect(logger.error).toHaveBeenCalledWith('Unexpected error during sync:', error);
-			expect(NoticeMock).toHaveBeenCalledWith(
-				'An unexpected error occurred during sync. Check console for details.'
-			);
-		});
-	});
-
-	describe('handleAuthErrors', () => {
-		it('shows a cancellation notice for access_denied errors', async () => {
-			const error = new Error('access_denied: cancelled');
-			const wrapped = applyDecorator(handleAuthErrors, 'authenticate', error);
-
-			await expect(wrapped()).rejects.toBe(error);
-			expect(logger.error).toHaveBeenCalledWith('Authentication error in authenticate:', error);
-			expect(NoticeMock).toHaveBeenCalledWith('Authentication was cancelled. Please try again.');
-		});
-
-		it('re-throws authorization_pending errors without showing a notice', async () => {
-			const error = new Error('authorization_pending');
-			const wrapped = applyDecorator(handleAuthErrors, 'authenticate', error);
-
-			await expect(wrapped()).rejects.toBe(error);
-			expect(logger.error).toHaveBeenCalledWith('Authentication error in authenticate:', error);
-			expect(NoticeMock).not.toHaveBeenCalled();
-		});
-
-		it('shows an expired-token notice', async () => {
-			const error = new Error('expired_token');
-			const wrapped = applyDecorator(handleAuthErrors, 'authenticate', error);
-
-			await expect(wrapped()).rejects.toBe(error);
-			expect(NoticeMock).toHaveBeenCalledWith('Authentication code expired. Please try again.');
-		});
-
-		it('shows a generic authentication error notice', async () => {
-			const error = new Error('Unexpected auth failure');
-			const wrapped = applyDecorator(handleAuthErrors, 'authenticate', error);
-
-			await expect(wrapped()).rejects.toBe(error);
-			expect(NoticeMock).toHaveBeenCalledWith('Authentication failed: Unexpected auth failure');
-		});
 	});
 
 	describe('parseHttpError', () => {

@@ -39,7 +39,8 @@ export const fr = {
 		tooltipLastSynced: 'OneDrive: Dernière synchronisation à {{time}}',
 		tooltipReady: 'OneDrive: Prêt à synchroniser',
 		tooltipSyncing: 'OneDrive: Synchronisation des fichiers...',
-		tooltipError: 'OneDrive: Erreur de synchronisation. Vérifiez la console pour plus de détails.',
+		tooltipError:
+			'OneDrive : erreur de synchronisation. Si la journalisation est activée, consultez le dossier {{folder}} de votre coffre.',
 		tooltipDisconnected: 'OneDrive: Non connecté. Connectez-vous dans les paramètres.',
 		tooltipDefault: 'OneDrive',
 	},
@@ -64,6 +65,13 @@ export const fr = {
 				'Paramètres du compte modifiés. Veuillez vous reconnecter à OneDrive.',
 			accessModeSwitchedToFullAccess:
 				"Le mode Dossier d'application n'est pas disponible pour les comptes professionnels ou scolaires. Le mode d'accès est passé à Accès complet.",
+			deviceCodeRequestFailed: 'Impossible de demander le code d’appareil : {{message}}',
+			deviceCodeAuthenticationFailed: 'Échec de l’authentification : {{message}}',
+			authorizationDeclined: 'L’utilisateur a refusé l’autorisation',
+			deviceCodeExpired: 'Le code d’appareil a expiré. Veuillez réessayer.',
+			deviceCodeNetworkErrors:
+				'Erreurs réseau répétées pendant l’authentification. Vérifiez votre connexion et réessayez.',
+			deviceCodeCancelled: 'Authentification annulée',
 			entra: {
 				conditionalAccessBlocked:
 					'La politique de votre organisation bloque cette méthode de connexion. Contactez votre administrateur ou essayez un autre appareil.',
@@ -194,6 +202,7 @@ export const fr = {
 		acceptIncoming: 'Accepter le changement entrant',
 		acceptBoth: 'Accepter les deux changements',
 		unchangedLines: '... {{count}} lignes inchangées ...',
+		resolveError: 'Impossible de terminer la résolution des conflits.',
 		diffLoadError: 'Impossible de charger le diff',
 	},
 	largeDeleteModal: {

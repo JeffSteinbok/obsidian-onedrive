@@ -67,45 +67,6 @@ export function getFileExtension(path: string): string {
 }
 
 /**
- * Get filename without extension
- */
-export function getFileNameWithoutExtension(path: string): string {
-	const fileName = getFileName(path);
-	const lastDot = fileName.lastIndexOf('.');
-	return lastDot >= 0 ? fileName.substring(0, lastDot) : fileName;
-}
-
-/**
- * Check if path is absolute
- */
-export function isAbsolutePath(path: string): boolean {
-	return path.startsWith('/') || /^[a-zA-Z]:/.test(path); // Unix or Windows
-}
-
-/**
- * Sanitize filename to remove invalid characters
- */
-export function sanitizeFileName(name: string): string {
-	// Remove or replace characters that are invalid in Windows/OneDrive filenames
-	// eslint-disable-next-line no-control-regex -- Matching control characters that are invalid in Windows/OneDrive filenames
-	const invalidChars = /[<>:"|?*\x00-\x1F]/g;
-	const reserved = /^(con|prn|aux|nul|com\d|lpt\d)$/i;
-
-	let sanitized = name.replace(invalidChars, '_');
-
-	// Handle reserved names
-	if (reserved.test(sanitized)) {
-		sanitized = `_${sanitized}`;
-	}
-
-	// Remove leading/trailing dots and spaces (invalid in OneDrive)
-	sanitized = sanitized.replace(/^[.\s]+|[.\s]+$/g, '');
-
-	// Ensure not empty
-	return sanitized.length > 0 ? sanitized : 'unnamed';
-}
-
-/**
  * Encode a file path for use in Microsoft Graph API URLs.
  * Encodes each segment individually so slashes are preserved.
  */

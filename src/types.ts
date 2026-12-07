@@ -291,7 +291,7 @@ export interface SyncEngineOptions {
 	/** Plugin version for User-Agent headers */
 	pluginVersion?: string;
 	/** Max concurrent upload/download operations */
-	maxConcurrentOperations?: number;
+	getMaxConcurrentOperations?: () => number;
 	/**
 	 * Returns true if atomic PATCH moves should be used instead of
 	 * delete+upload. A getter, not a snapshot: the user can toggle this in
@@ -514,16 +514,5 @@ export class RateLimitError extends OneDriveError {
 	constructor(message: string, retryAfter?: number) {
 		super(message, 'rate_limit', 429, retryAfter);
 		this.name = 'RateLimitError';
-	}
-}
-
-export class SyncError extends Error {
-	constructor(
-		message: string,
-		public path?: string,
-		public operation?: string
-	) {
-		super(message);
-		this.name = 'SyncError';
 	}
 }
