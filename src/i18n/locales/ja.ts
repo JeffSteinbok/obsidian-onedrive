@@ -78,6 +78,7 @@ export const ja = {
 			engineNotInitialized: '同期エンジンが初期化されていません。再接続してください。',
 			initializing: '同期はまだ初期化中です。しばらくしてから再度お試しください。',
 			alreadyInProgress: '同期は既に進行中です',
+			resolveConflictsBeforeAccessModeChange: 'アクセスモードを変更する前に、保留中の同期の競合を解決してください。',
 			failed: '同期に失敗しました: {{message}}',
 			folderSet: '同期フォルダを設定しました: {{path}}',
 			folderSetShared: '同期フォルダを設定しました: {{path}}（共有）',

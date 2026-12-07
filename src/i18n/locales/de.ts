@@ -79,6 +79,7 @@ export const de = {
 			engineNotInitialized: 'Synchronisierungs-Engine nicht initialisiert. Bitte neu verbinden.',
 			initializing: 'Die Synchronisierung wird noch initialisiert. Bitte versuchen Sie es gleich erneut.',
 			alreadyInProgress: 'Synchronisierung läuft bereits',
+			resolveConflictsBeforeAccessModeChange: 'Löse ausstehende Synchronisierungskonflikte, bevor du den Zugriffsmodus änderst.',
 			failed: 'Synchronisierung fehlgeschlagen: {{message}}',
 			folderSet: 'Synchronisierungsordner gesetzt auf: {{path}}',
 			folderSetShared: 'Synchronisierungsordner gesetzt auf: {{path}} (freigegeben)',

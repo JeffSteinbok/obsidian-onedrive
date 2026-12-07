@@ -79,6 +79,7 @@ export const en = {
 			engineNotInitialized: 'Sync engine not initialized. Please reconnect.',
 			initializing: 'Sync is still initializing. Please try again in a moment.',
 			alreadyInProgress: 'Sync already in progress',
+			resolveConflictsBeforeAccessModeChange: 'Resolve pending sync conflicts before changing access mode.',
 			failed: 'Sync failed: {{message}}',
 			folderSet: 'Sync folder set to: {{path}}',
 			folderSetShared: 'Sync folder set to: {{path}} (shared)',

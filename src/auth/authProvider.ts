@@ -56,7 +56,8 @@ export class OneDriveAuthProvider implements AuthenticationProvider {
 	constructor(
 		private tokenStorage: TokenStorage,
 		private deviceCodeClient: DeviceCodeFlowClient,
-		private onAuthRequired?: () => Promise<void>
+		private onAuthRequired?: () => Promise<void>,
+		private isCurrent: () => boolean = () => true
 	) {}
 
 	/**
@@ -65,7 +66,7 @@ export class OneDriveAuthProvider implements AuthenticationProvider {
 	 */
 	async getAccessToken(): Promise<string> {
 		// Check if we have tokens
-		if (!this.tokenStorage.hasTokens()) {
+		if (!this.isCurrent() || !this.tokenStorage.hasTokens()) {
 			logger.error('No tokens available');
 			throw new AuthenticationError('Not authenticated. Please connect to OneDrive in settings.');
 		}
@@ -84,7 +85,7 @@ export class OneDriveAuthProvider implements AuthenticationProvider {
 		}
 
 		const accessToken = this.tokenStorage.getAccessToken();
-		if (!accessToken) {
+		if (!this.isCurrent() || !accessToken) {
 			throw new AuthenticationError('Failed to get access token');
 		}
 
@@ -103,6 +104,9 @@ export class OneDriveAuthProvider implements AuthenticationProvider {
 
 		try {
 			const tokenResponse = await this.deviceCodeClient.refreshToken(refreshToken);
+			if (!this.isCurrent()) {
+				throw new AuthenticationError('Authentication changed during token refresh');
+			}
 
 			// Store new tokens
 			this.tokenStorage.setTokens(

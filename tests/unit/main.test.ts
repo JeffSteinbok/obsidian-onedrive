@@ -813,6 +813,122 @@ describe('OneDriveSyncPlugin', () => {
 		expect((plugin as any).eventManager).toBeUndefined();
 	});
 
+	it.each([
+		[OneDriveAccessMode.FULL_ACCESS, OneDriveAccessMode.APP_FOLDER],
+		[OneDriveAccessMode.APP_FOLDER, OneDriveAccessMode.FULL_ACCESS],
+	])('clears and saves sync state when switching from %s to %s while disconnected', async (from, to) => {
+		const { SyncStateManager } = await vi.importActual<typeof import('../../src/sync/syncState')>(
+			'../../src/sync/syncState'
+		);
+		await plugin.onload();
+		const state = new SyncStateManager();
+		state.loadState({
+			lastSyncTime: 1,
+			deltaLink: 'https://old-scope.example/delta',
+			fileStates: [],
+			folderStates: [],
+		});
+		state.setFileState('Note.md', {
+			path: 'Note.md',
+			localMtime: 1,
+			size: 1,
+			remoteHash: 'old-hash',
+			remoteModifiedTime: 1,
+			oneDriveId: 'old-file',
+		});
+		state.setFolderState('old-folder', 'Folder');
+		(plugin as any).syncStateManager = state;
+		const targets = { remotePath: '/Vault', appFolderSubpath: 'Notes', appFolderSubpathConfirmed: true };
+		const toggles = {
+			syncAppSettings: false,
+			syncPluginManifests: false,
+			syncPluginData: false,
+			syncCssSnippets: false,
+			syncBookmarks: false,
+		};
+		Object.assign(plugin.settings, targets, {
+			accessMode: from,
+			syncAppSettings: true,
+			syncPluginManifests: true,
+			syncPluginData: true,
+			syncCssSnippets: true,
+			syncBookmarks: true,
+		});
+
+		await plugin.onAccessModeChanged(to);
+
+		expect(plugin.saveData).toHaveBeenCalledWith(expect.objectContaining({
+			accessMode: to,
+			...targets,
+			...toggles,
+			syncState: expect.objectContaining({ lastSyncTime: 0, fileStates: [] }),
+		}));
+		expect(plugin.settings.syncState?.deltaLink).toBeUndefined();
+		expect(plugin.settings.syncState?.folderStates ?? []).toEqual([]);
+	});
+
+	it('retires the old connection on a mode switch and uses only the selected mode target', async () => {
+		mocks.tokenStorage.hasTokens.mockReturnValue(true);
+		vi.mocked(plugin.loadData).mockResolvedValue({
+			accessMode: OneDriveAccessMode.FULL_ACCESS,
+			remotePath: '/SharedVault',
+			remoteDriveId: 'shared-drive',
+			remoteItemId: 'shared-item',
+			remoteRootName: 'SharedVault',
+			appFolderSubpathConfirmed: true,
+		});
+		await plugin.onload();
+		expect(mocks.oneDriveClient.setRemoteDrive).toHaveBeenCalled();
+		mocks.oneDriveClient.setRemoteDrive.mockClear();
+
+		await plugin.onAccessModeChanged(OneDriveAccessMode.APP_FOLDER);
+
+		expect(mocks.deviceCodeClient.cancelPolling).toHaveBeenCalled();
+		expect(mocks.eventManager.stopListening).toHaveBeenCalled();
+		expect(mocks.tokenStorage.clearTokens).toHaveBeenCalled();
+		expect((plugin as any).syncEngine).toBeUndefined();
+		expect((plugin as any).oneDriveClient).toBeUndefined();
+		expect(plugin.settings.remoteDriveId).toBe('shared-drive');
+
+		mocks.deviceCodeClient.authenticate.mockResolvedValue({
+			access_token: 'new-access-token',
+			refresh_token: 'new-refresh-token',
+			expires_in: 3600,
+		});
+		await plugin.authenticate();
+
+		expect(mocks.OneDriveClient).toHaveBeenLastCalledWith(expect.anything(), OneDriveAccessMode.APP_FOLDER);
+		expect(mocks.oneDriveClient.setRemoteDrive).not.toHaveBeenCalled();
+	});
+
+	it('keeps the previous location while sync is active or pending conflicts need resolution', async () => {
+		mocks.tokenStorage.hasTokens.mockReturnValue(true);
+		await plugin.onload();
+		const mode = plugin.settings.accessMode;
+		const newMode = mode === OneDriveAccessMode.APP_FOLDER
+			? OneDriveAccessMode.FULL_ACCESS
+			: OneDriveAccessMode.APP_FOLDER;
+
+		mocks.eventManager.isSyncInProgress.mockReturnValue(true);
+		await plugin.onAccessModeChanged(newMode);
+		mocks.eventManager.isSyncInProgress.mockReturnValue(false);
+		mocks.conflictQueue.count = 1;
+		await plugin.onAccessModeChanged(newMode);
+
+		expect(plugin.settings.accessMode).toBe(mode);
+		expect(mocks.syncStateManager.clearState).not.toHaveBeenCalled();
+		expect(mocks.tokenStorage.clearTokens).not.toHaveBeenCalled();
+	});
+
+	it('keeps sync state when the access mode stays the same', async () => {
+		await plugin.onload();
+
+		await plugin.onAccessModeChanged(plugin.settings.accessMode);
+
+		expect(mocks.syncStateManager.clearState).not.toHaveBeenCalled();
+		expect(mocks.tokenStorage.clearTokens).not.toHaveBeenCalled();
+	});
+
 	it('invalidateCredentialsForIdentityChange clears tokens and connection state when identity changes', async () => {
 		mocks.tokenStorage.hasTokens.mockReturnValue(true);
 		(plugin as any).loadData = vi.fn().mockResolvedValue({
@@ -1091,6 +1207,7 @@ describe('OneDriveSyncPlugin', () => {
 	it('onload prefers the persisted relative path for shared folders', async () => {
 		mocks.tokenStorage.hasTokens.mockReturnValue(true);
 		(plugin as any).loadData = vi.fn().mockResolvedValue({
+			accessMode: OneDriveAccessMode.FULL_ACCESS,
 			remoteDriveId: 'drive-id',
 			remoteItemId: 'item-id',
 			remoteRootName: 'SharedVault',
@@ -1111,6 +1228,7 @@ describe('OneDriveSyncPlugin', () => {
 	it('onload derives the shared relative path from the selected shortcut path for legacy settings', async () => {
 		mocks.tokenStorage.hasTokens.mockReturnValue(true);
 		(plugin as any).loadData = vi.fn().mockResolvedValue({
+			accessMode: OneDriveAccessMode.FULL_ACCESS,
 			remoteDriveId: 'drive-id',
 			remoteItemId: 'item-id',
 			remoteRootName: 'SharedVault',
