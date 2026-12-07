@@ -39,7 +39,8 @@ export const de = {
 		tooltipLastSynced: 'OneDrive: Zuletzt synchronisiert um {{time}}',
 		tooltipReady: 'OneDrive: Bereit zur Synchronisierung',
 		tooltipSyncing: 'OneDrive: Dateien werden synchronisiert...',
-		tooltipError: 'OneDrive: Synchronisierungsfehler aufgetreten. Details in der Konsole prüfen.',
+		tooltipError:
+			'OneDrive: Synchronisierungsfehler. Details findest du im Ordner {{folder}} in deinem Vault.',
 		tooltipDisconnected: 'OneDrive: Nicht verbunden. In Einstellungen verbinden.',
 		tooltipDefault: 'OneDrive',
 	},
@@ -64,6 +65,15 @@ export const de = {
 				'Kontoeinstellungen geändert. Bitte erneut mit OneDrive verbinden.',
 			accessModeSwitchedToFullAccess:
 				'Der App-Ordner-Modus ist für geschäftliche und Schulkonten nicht verfügbar. Der Zugriffsmodus wurde auf Vollzugriff umgestellt.',
+			errors: {
+				requestCodeFailed: 'Gerätecode konnte nicht angefordert werden: {{message}}',
+				declined: 'Die Autorisierung wurde abgelehnt',
+				expired: 'Der Gerätecode ist abgelaufen. Bitte versuche es erneut.',
+				failed: 'Authentifizierung fehlgeschlagen: {{message}}',
+				repeatedNetworkErrors:
+					'Wiederholte Netzwerkfehler bei der Anmeldung. Prüfe deine Verbindung und versuche es erneut.',
+				cancelled: 'Authentifizierung abgebrochen',
+			},
 			entra: {
 				conditionalAccessBlocked:
 					'Die Richtlinie Ihrer Organisation blockiert diese Anmeldemethode. Wenden Sie sich an Ihren Administrator oder verwenden Sie ein anderes Gerät.',
@@ -195,6 +205,7 @@ export const de = {
 		acceptBoth: 'Beide Änderungen akzeptieren',
 		unchangedLines: '... {{count}} unveränderte Zeilen ...',
 		diffLoadError: 'Diff konnte nicht geladen werden',
+		resolveFailed: 'Konflikte konnten nicht gelöst werden. Prüfe die Synchronisierungsprotokolle.',
 	},
 	largeDeleteModal: {
 		title: 'OneDrive-Synchronisierung: große Löschung erkannt',

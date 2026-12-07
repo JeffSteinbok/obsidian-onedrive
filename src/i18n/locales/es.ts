@@ -39,7 +39,7 @@ export const es = {
 		tooltipLastSynced: 'OneDrive: Última sincronización a las {{time}}',
 		tooltipReady: 'OneDrive: Listo para sincronizar',
 		tooltipSyncing: 'OneDrive: Sincronizando archivos...',
-		tooltipError: 'OneDrive: Error de sincronización. Revisa la consola para más detalles.',
+		tooltipError: 'OneDrive: Error de sincronización. Consulta la carpeta {{folder}} de tu bóveda.',
 		tooltipDisconnected: 'OneDrive: No conectado. Conectar en ajustes.',
 		tooltipDefault: 'OneDrive',
 	},
@@ -64,6 +64,15 @@ export const es = {
 				'La configuración de la cuenta cambió. Por favor, vuelve a conectarte a OneDrive.',
 			accessModeSwitchedToFullAccess:
 				'El modo de carpeta de la app no está disponible para cuentas de trabajo o escuela. El modo de acceso cambió a Acceso completo.',
+			errors: {
+				requestCodeFailed: 'No se pudo solicitar el código de dispositivo: {{message}}',
+				declined: 'El usuario rechazó la autorización',
+				expired: 'El código de dispositivo ha caducado. Inténtalo de nuevo.',
+				failed: 'Error de autenticación: {{message}}',
+				repeatedNetworkErrors:
+					'Se produjeron errores de red repetidos durante la autenticación. Comprueba tu conexión e inténtalo de nuevo.',
+				cancelled: 'Autenticación cancelada',
+			},
 			entra: {
 				conditionalAccessBlocked:
 					'La política de tu organización bloquea este método de inicio de sesión. Contacta a tu administrador o prueba con otro dispositivo.',
@@ -193,6 +202,8 @@ export const es = {
 		acceptBoth: 'Aceptar ambos cambios',
 		unchangedLines: '... {{count}} líneas sin cambios ...',
 		diffLoadError: 'No se pudo cargar el diff',
+		resolveFailed:
+			'No se pudieron resolver los conflictos. Consulta los registros de sincronización.',
 	},
 	largeDeleteModal: {
 		title: 'Sincronización OneDrive: eliminación masiva detectada',

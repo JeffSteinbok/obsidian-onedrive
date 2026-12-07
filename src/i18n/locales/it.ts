@@ -39,7 +39,8 @@ export const it = {
 		tooltipLastSynced: 'OneDrive: Ultima sincronizzazione alle {{time}}',
 		tooltipReady: 'OneDrive: Pronto per sincronizzare',
 		tooltipSyncing: 'OneDrive: Sincronizzazione file...',
-		tooltipError: 'OneDrive: Errore di sincronizzazione. Controlla la console per i dettagli.',
+		tooltipError:
+			'OneDrive: errore di sincronizzazione. Controlla la cartella {{folder}} nel tuo vault.',
 		tooltipDisconnected: 'OneDrive: Non connesso. Connetti nelle impostazioni.',
 		tooltipDefault: 'OneDrive',
 	},
@@ -63,6 +64,15 @@ export const it = {
 			reconnectRequiredIdentityChanged: 'Impostazioni account modificate. Riconnettiti a OneDrive.',
 			accessModeSwitchedToFullAccess:
 				'La modalità Cartella app non è disponibile per account di lavoro o scuola. Modalità di accesso cambiata in Accesso completo.',
+			errors: {
+				requestCodeFailed: 'Impossibile richiedere il codice dispositivo: {{message}}',
+				declined: 'L’autorizzazione è stata rifiutata',
+				expired: 'Il codice dispositivo è scaduto. Riprova.',
+				failed: 'Autenticazione non riuscita: {{message}}',
+				repeatedNetworkErrors:
+					'Errori di rete ripetuti durante l’autenticazione. Controlla la connessione e riprova.',
+				cancelled: 'Autenticazione annullata',
+			},
 			entra: {
 				conditionalAccessBlocked:
 					'La policy della tua organizzazione blocca questo metodo di accesso. Contatta il tuo amministratore o prova un altro dispositivo.',
@@ -191,6 +201,7 @@ export const it = {
 		acceptBoth: 'Accetta entrambe le modifiche',
 		unchangedLines: '... {{count}} righe invariate ...',
 		diffLoadError: 'Impossibile caricare il diff',
+		resolveFailed: 'Impossibile risolvere i conflitti. Controlla i registri di sincronizzazione.',
 	},
 	largeDeleteModal: {
 		title: 'Sincronizzazione OneDrive: eliminazione massiva rilevata',

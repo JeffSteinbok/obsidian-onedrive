@@ -39,7 +39,7 @@ export const pt = {
 		tooltipLastSynced: 'OneDrive: Última sincronização às {{time}}',
 		tooltipReady: 'OneDrive: Pronto para sincronizar',
 		tooltipSyncing: 'OneDrive: Sincronizando arquivos...',
-		tooltipError: 'OneDrive: Erro de sincronização ocorreu. Verifique o console para detalhes.',
+		tooltipError: 'OneDrive: erro de sincronização. Consulte a pasta {{folder}} no seu cofre.',
 		tooltipDisconnected: 'OneDrive: Não conectado. Conecte nas configurações.',
 		tooltipDefault: 'OneDrive',
 	},
@@ -64,6 +64,15 @@ export const pt = {
 				'Configurações da conta alteradas. Por favor, reconecte-se ao OneDrive.',
 			accessModeSwitchedToFullAccess:
 				'O modo Pasta do aplicativo não está disponível para contas de trabalho ou escola. O modo de acesso foi alterado para Acesso completo.',
+			errors: {
+				requestCodeFailed: 'Não foi possível solicitar o código do dispositivo: {{message}}',
+				declined: 'O usuário recusou a autorização',
+				expired: 'O código do dispositivo expirou. Tente novamente.',
+				failed: 'Falha na autenticação: {{message}}',
+				repeatedNetworkErrors:
+					'Ocorreram erros de rede repetidos durante a autenticação. Verifique sua conexão e tente novamente.',
+				cancelled: 'Autenticação cancelada',
+			},
 			entra: {
 				conditionalAccessBlocked:
 					'A política da sua organização bloqueia este método de login. Contate seu administrador ou tente outro dispositivo.',
@@ -193,6 +202,7 @@ export const pt = {
 		acceptBoth: 'Aceitar ambas as alterações',
 		unchangedLines: '... {{count}} linhas inalteradas ...',
 		diffLoadError: 'Não foi possível carregar o diff',
+		resolveFailed: 'Não foi possível resolver os conflitos. Consulte os logs de sincronização.',
 	},
 	largeDeleteModal: {
 		title: 'Sincronização OneDrive: exclusão em massa detectada',

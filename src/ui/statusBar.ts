@@ -4,6 +4,7 @@
 
 import { setIcon } from 'obsidian';
 import { t } from '../i18n';
+import { LIVE_LOG_FOLDER } from '../utils/logManager';
 import { logger } from '../utils/logger';
 
 export enum SyncStatus {
@@ -181,7 +182,7 @@ export class StatusBarManager {
 				return t('statusBar.tooltipSyncing');
 
 			case SyncStatus.ERROR:
-				return t('statusBar.tooltipError');
+				return t('statusBar.tooltipError', { folder: LIVE_LOG_FOLDER });
 
 			case SyncStatus.DISCONNECTED:
 				return t('statusBar.tooltipDisconnected');

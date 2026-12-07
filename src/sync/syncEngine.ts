@@ -258,7 +258,7 @@ interface IgnoreMatchers {
 export class SyncEngine {
 	// Concurrent operations limit — overridable via experimental settings.
 	// Four concurrent operations is a conservative default for typical vaults.
-	private readonly maxConcurrentOperations: number;
+	private readonly getMaxConcurrentOperations: () => number;
 	// Use atomic PATCH moves instead of delete+upload — more efficient and avoids duplicates.
 	private readonly useAtomicMoves: () => boolean;
 	private isSharedDrive: boolean;
@@ -332,7 +332,7 @@ export class SyncEngine {
 		this.onProgress = options.onProgress;
 		this.getNotificationLevel = options.getNotificationLevel ?? (() => 'all');
 		this.pluginVersion = options.pluginVersion ?? 'unknown';
-		this.maxConcurrentOperations = options.maxConcurrentOperations ?? 4;
+		this.getMaxConcurrentOperations = options.getMaxConcurrentOperations ?? (() => 4);
 		this.useAtomicMoves = options.useAtomicMoves ?? (() => true);
 		this.isPullOnlyMode = options.isPullOnlyMode ?? (() => false);
 		this.isAppFolder = options.isAppFolder ?? false;
@@ -2712,7 +2712,7 @@ export class SyncEngine {
 		onComplete: (operation: SyncOperation) => void,
 		onFailure?: OperationFailureProgressFn
 	): Promise<SyncOperationFailure[]> {
-		const parallelCount = Math.min(this.maxConcurrentOperations, operations.length);
+		const parallelCount = Math.min(this.getMaxConcurrentOperations(), operations.length);
 		let nextIndex = 0;
 		const failures: SyncOperationFailure[] = [];
 

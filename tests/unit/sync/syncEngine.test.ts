@@ -4609,7 +4609,7 @@ describe('SyncEngine pull-only mode', () => {
 				shouldSyncPath: (p) => shouldSyncVaultPath(p, false, false, '.obsidian'),
 				getLargeDeleteThreshold: () => 0,
 				pluginVersion: 'test',
-				maxConcurrentOperations: 4,
+				getMaxConcurrentOperations: () => 4,
 				useAtomicMoves,
 				isPullOnlyMode,
 			}

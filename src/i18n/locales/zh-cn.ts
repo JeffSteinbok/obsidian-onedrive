@@ -41,7 +41,7 @@ export const zhCn = {
 		tooltipLastSynced: 'OneDrive：上次同步于 {{time}}',
 		tooltipReady: 'OneDrive：可以同步',
 		tooltipSyncing: 'OneDrive：正在同步文件...',
-		tooltipError: 'OneDrive：同步出错。请查看控制台详情。',
+		tooltipError: 'OneDrive：同步出错。请查看仓库中的 {{folder}} 文件夹了解详情。',
 		tooltipDisconnected: 'OneDrive：未连接，请在设置中连接。',
 		tooltipDefault: 'OneDrive',
 	},
@@ -65,6 +65,14 @@ export const zhCn = {
 			reconnectRequiredIdentityChanged: '账户设置已更改，请重新连接 OneDrive。',
 			accessModeSwitchedToFullAccess:
 				'工作或学校账户不支持应用文件夹模式，访问模式已切换为完全访问。',
+			errors: {
+				requestCodeFailed: '请求设备代码失败：{{message}}',
+				declined: '用户拒绝了授权',
+				expired: '设备代码已过期，请重试。',
+				failed: '身份验证失败：{{message}}',
+				repeatedNetworkErrors: '身份验证期间多次发生网络错误。请检查网络连接后重试。',
+				cancelled: '身份验证已取消',
+			},
 			entra: {
 				conditionalAccessBlocked: '您组织的策略阻止了此登录方式。请联系管理员，或尝试其他设备。',
 				appNotAuthorized: '该应用程序尚未在您的组织中获得批准。请让管理员批准该应用注册。',
@@ -183,6 +191,7 @@ export const zhCn = {
 		acceptBoth: '同时保留两个版本',
 		unchangedLines: '... {{count}} 行未变化 ...',
 		diffLoadError: '无法加载差异',
+		resolveFailed: '无法解决冲突。请查看同步日志了解详情。',
 	},
 	largeDeleteModal: {
 		title: 'OneDrive 同步：检测到大量删除',

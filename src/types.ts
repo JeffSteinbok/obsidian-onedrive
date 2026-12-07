@@ -290,8 +290,8 @@ export interface SyncEngineOptions {
 	getNotificationLevel?: () => NotificationLevel;
 	/** Plugin version for User-Agent headers */
 	pluginVersion?: string;
-	/** Max concurrent upload/download operations */
-	maxConcurrentOperations?: number;
+	/** Reads the max concurrent upload/download operations before each batch. */
+	getMaxConcurrentOperations?: () => number;
 	/**
 	 * Returns true if atomic PATCH moves should be used instead of
 	 * delete+upload. A getter, not a snapshot: the user can toggle this in

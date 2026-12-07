@@ -59,6 +59,8 @@ import { LargeDeleteWarningInfo, LargeDeleteDecision } from './types';
 import { t } from './i18n';
 import { timerApi } from './utils/timerApi';
 
+declare const __DEV__: boolean;
+
 export interface SyncStatusInfo {
 	status: SyncStatus;
 	lastSyncTime?: number;
@@ -253,13 +255,15 @@ export default class OneDriveSyncPlugin extends Plugin {
 			},
 		});
 
-		this.addCommand({
-			id: 'dev-create-test-conflict',
-			name: t('commands.devCreateTestConflict'),
-			callback: async () => {
-				await this.createTestConflict();
-			},
-		});
+		if (typeof __DEV__ !== 'undefined' && __DEV__) {
+			this.addCommand({
+				id: 'dev-create-test-conflict',
+				name: t('commands.devCreateTestConflict'),
+				callback: async () => {
+					await this.createTestConflict();
+				},
+			});
+		}
 
 		// Register conflict view
 		this.registerView(CONFLICT_VIEW_TYPE, (leaf) => {
@@ -483,7 +487,7 @@ export default class OneDriveSyncPlugin extends Plugin {
 					largeDeleteWarningHandler: (info) => this.handleLargeDeleteWarning(info),
 					onProgress: (msg) => this.setSyncProgress(msg),
 					pluginVersion: this.manifest.version,
-					maxConcurrentOperations: this.getExperimentalSetting('maxConcurrentOperations'),
+					getMaxConcurrentOperations: () => this.getExperimentalSetting('maxConcurrentOperations'),
 					useAtomicMoves: () => this.getExperimentalSetting('useAtomicMoves'),
 					isPullOnlyMode: () => this.getExperimentalSetting('pullOnlyMode'),
 				}
@@ -714,7 +718,7 @@ export default class OneDriveSyncPlugin extends Plugin {
 				() => {
 					// Polling callback - user hasn't completed yet
 					if (modalClosed && !userCompleted) {
-						throw new Error('Authentication cancelled by user');
+						throw new Error(t('notices.auth.errors.cancelled'));
 					}
 				}
 			);
