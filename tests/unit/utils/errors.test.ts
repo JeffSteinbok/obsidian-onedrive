@@ -1,7 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { NoticeMock, requestUrlMock } = vi.hoisted(() => ({
-	NoticeMock: vi.fn(function (this: { message: string; timeout?: number }, message: string, timeout?: number) {
+	NoticeMock: vi.fn(function (
+		this: { message: string; timeout?: number },
+		message: string,
+		timeout?: number
+	) {
 		this.message = message;
 		this.timeout = timeout;
 	}),
@@ -31,7 +35,11 @@ import { AuthenticationError, OneDriveError, RateLimitError } from '../../../src
 import { logger } from '../../../src/utils/logger';
 
 function applyDecorator(
-	decorator: (target: unknown, propertyKey: string, descriptor: PropertyDescriptor) => PropertyDescriptor,
+	decorator: (
+		target: unknown,
+		propertyKey: string,
+		descriptor: PropertyDescriptor
+	) => PropertyDescriptor,
 	propertyKey: string,
 	error: unknown
 ): () => Promise<unknown> {
@@ -147,10 +155,7 @@ describe('errors utils', () => {
 		});
 
 		it('returns RateLimitError for 429 responses', () => {
-			const error = parseHttpError(
-				429,
-				JSON.stringify({ message: 'Slow down', retry_after: 90 })
-			);
+			const error = parseHttpError(429, JSON.stringify({ message: 'Slow down', retry_after: 90 }));
 
 			expect(error).toBeInstanceOf(RateLimitError);
 			expect(error).toMatchObject({
@@ -226,22 +231,33 @@ describe('errors utils', () => {
 		it.each([408, 423, 429, 500, 501, 502, 503, 504])(
 			'returns true for Graph SDK errors with retryable statusCode %s',
 			(statusCode) => {
-				const error = Object.assign(new Error('Graph SDK error'), { statusCode, code: 'UnknownError' });
+				const error = Object.assign(new Error('Graph SDK error'), {
+					statusCode,
+					code: 'UnknownError',
+				});
 				expect(isRetryableError(error)).toBe(true);
 			}
 		);
 
 		it('returns true for retryable numeric-string status codes', () => {
-			const oneDriveError = Object.assign(new OneDriveError('Retry me', 'code', 400), { statusCode: '423' });
+			const oneDriveError = Object.assign(new OneDriveError('Retry me', 'code', 400), {
+				statusCode: '423',
+			});
 			const graphError = Object.assign(new Error('Graph SDK error'), { statusCode: '423' });
 			expect(isRetryableError(oneDriveError)).toBe(true);
 			expect(isRetryableError(graphError)).toBe(true);
 		});
 
-		it.each([400, 404])('returns false for Graph SDK errors with non-retryable statusCode %s', (statusCode) => {
-			const error = Object.assign(new Error('Graph SDK error'), { statusCode, code: 'BadRequest' });
-			expect(isRetryableError(error)).toBe(false);
-		});
+		it.each([400, 404])(
+			'returns false for Graph SDK errors with non-retryable statusCode %s',
+			(statusCode) => {
+				const error = Object.assign(new Error('Graph SDK error'), {
+					statusCode,
+					code: 'BadRequest',
+				});
+				expect(isRetryableError(error)).toBe(false);
+			}
+		);
 
 		it('returns false for generic errors', () => {
 			expect(isRetryableError(new Error('some other error'))).toBe(false);
@@ -253,13 +269,18 @@ describe('errors utils', () => {
 			expect(isDeferrableError(new OneDriveError('Retry later', 'code', statusCode))).toBe(true);
 		});
 
-		it.each([423, 501])('returns true for Graph SDK errors with deferrable statusCode %s', (statusCode) => {
-			const error = Object.assign(new Error('Graph SDK error'), { statusCode });
-			expect(isDeferrableError(error)).toBe(true);
-		});
+		it.each([423, 501])(
+			'returns true for Graph SDK errors with deferrable statusCode %s',
+			(statusCode) => {
+				const error = Object.assign(new Error('Graph SDK error'), { statusCode });
+				expect(isDeferrableError(error)).toBe(true);
+			}
+		);
 
 		it('returns true for deferrable numeric-string status codes', () => {
-			const oneDriveError = Object.assign(new OneDriveError('Retry later', 'code', 400), { statusCode: '423' });
+			const oneDriveError = Object.assign(new OneDriveError('Retry later', 'code', 400), {
+				statusCode: '423',
+			});
 			const graphError = Object.assign(new Error('Graph SDK error'), { statusCode: '501' });
 			expect(isDeferrableError(oneDriveError)).toBe(true);
 			expect(isDeferrableError(graphError)).toBe(true);
@@ -271,7 +292,12 @@ describe('errors utils', () => {
 	});
 
 	it('preserves Graph metadata through repeated contextual wrapping', () => {
-		const original = { message: 'Throttled', code: 'tooManyRequests', statusCode: '429', retryAfter: 15 };
+		const original = {
+			message: 'Throttled',
+			code: 'tooManyRequests',
+			statusCode: '429',
+			retryAfter: 15,
+		};
 		const wrapped = wrapOneDriveError('Move failed', wrapOneDriveError('Lookup failed', original));
 
 		expect(wrapped).toMatchObject({
@@ -305,7 +331,10 @@ describe('errors utils', () => {
 			requestUrlMock.mockRejectedValueOnce(rejection);
 			const request = requestOneDriveUrl({ url: 'https://download.example/file', throw: false });
 			await expect(request).rejects.toSatisfy((error: Error) => {
-				const wrapped = wrapOneDriveError('Download failed', wrapOneDriveError('Request failed', error));
+				const wrapped = wrapOneDriveError(
+					'Download failed',
+					wrapOneDriveError('Request failed', error)
+				);
 				expect(wrapped.code).toBe(rejection.code);
 				expect(isRetryableError(wrapped)).toBe(retryable);
 				expect(isDeferrableError(wrapped)).toBe(deferrable);
@@ -316,7 +345,8 @@ describe('errors utils', () => {
 
 	it.each(['net::ERR_INTERNET_DISCONNECTED', 'net::ERR_TIMED_OUT'])(
 		'retries transport errors reported by Electron (%s)',
-		(message) => expect(isRetryableError(Object.assign(new Error(message), { statusCode: -1 }))).toBe(true)
+		(message) =>
+			expect(isRetryableError(Object.assign(new Error(message), { statusCode: -1 }))).toBe(true)
 	);
 
 	describe('getRetryDelay', () => {

@@ -158,7 +158,9 @@ describe('pathUtils', () => {
 		});
 
 		it('should preserve a sibling folder whose name starts with the remote root name', () => {
-			expect(toVaultPath('/vault-backup/notes/file.md', '/vault')).toBe('/vault-backup/notes/file.md');
+			expect(toVaultPath('/vault-backup/notes/file.md', '/vault')).toBe(
+				'/vault-backup/notes/file.md'
+			);
 		});
 
 		it('should handle shared drive paths after prefix stripping', () => {
@@ -181,11 +183,11 @@ describe('pathUtils', () => {
 			const vaultPath = toVaultPath(pathAfterStrip, remoteRoot);
 			expect(vaultPath).toBe('.obsidian/app.json');
 			expect(vaultPath.startsWith('.obsidian/')).toBe(true);
-			});
+		});
 
-			it('should handle empty remote root', () => {
-				expect(toVaultPath('notes/file.md', '')).toBe('notes/file.md');
-			});
+		it('should handle empty remote root', () => {
+			expect(toVaultPath('notes/file.md', '')).toBe('notes/file.md');
+		});
 	});
 
 	describe('isPathWithinRoot', () => {
@@ -311,7 +313,9 @@ describe('pathUtils', () => {
 			const ownCopy = createConflictFileName('.obsidian/plugins/onedrive-sync/data.json');
 			expect(shouldSyncVaultPath(appCopy, false, true, '.obsidian')).toBe(true);
 			expect(shouldSyncVaultPath(appCopy, false, false, '.obsidian')).toBe(false);
-			expect(shouldSyncVaultPath(pluginCopy, true, false, '.obsidian', false, false, true)).toBe(true);
+			expect(shouldSyncVaultPath(pluginCopy, true, false, '.obsidian', false, false, true)).toBe(
+				true
+			);
 			expect(shouldSyncVaultPath(pluginCopy, true, false, '.obsidian')).toBe(false);
 			expect(shouldSyncVaultPath(ownCopy, true, true, '.obsidian', true, true, true)).toBe(false);
 		});
@@ -321,8 +325,12 @@ describe('pathUtils', () => {
 		});
 
 		it('should exclude .obsidian files by default', () => {
-			expect(shouldSyncVaultPath('.obsidian/workspace.json', false, false, '.obsidian')).toBe(false);
-			expect(shouldSyncVaultPath('.obsidian/plugins/calendar/manifest.json', false, false, '.obsidian')).toBe(false);
+			expect(shouldSyncVaultPath('.obsidian/workspace.json', false, false, '.obsidian')).toBe(
+				false
+			);
+			expect(
+				shouldSyncVaultPath('.obsidian/plugins/calendar/manifest.json', false, false, '.obsidian')
+			).toBe(false);
 		});
 
 		it('respects a custom vault config directory', () => {
@@ -349,94 +357,178 @@ describe('pathUtils', () => {
 
 		it('should exclude non-allowlisted .obsidian files even when syncAppSettings is enabled', () => {
 			expect(shouldSyncVaultPath('.obsidian/workspace.json', false, true, '.obsidian')).toBe(false);
-			expect(shouldSyncVaultPath('.obsidian/plugins/calendar/data.json', false, true, '.obsidian')).toBe(false);
+			expect(
+				shouldSyncVaultPath('.obsidian/plugins/calendar/data.json', false, true, '.obsidian')
+			).toBe(false);
 		});
 
 		it('should allow selected plugin manifest files when syncPluginManifests is opted in', () => {
-			expect(shouldSyncVaultPath('.obsidian/community-plugins.json', true, false, '.obsidian')).toBe(true);
-			expect(shouldSyncVaultPath('.obsidian/core-plugins.json', true, false, '.obsidian')).toBe(true);
+			expect(
+				shouldSyncVaultPath('.obsidian/community-plugins.json', true, false, '.obsidian')
+			).toBe(true);
+			expect(shouldSyncVaultPath('.obsidian/core-plugins.json', true, false, '.obsidian')).toBe(
+				true
+			);
 		});
 
 		it('should sync plugin binaries when syncPluginManifests is opted in', () => {
-			expect(shouldSyncVaultPath('.obsidian/plugins/calendar/manifest.json', true, false, '.obsidian')).toBe(true);
-			expect(shouldSyncVaultPath('.obsidian/plugins/calendar/main.js', true, false, '.obsidian')).toBe(true);
-			expect(shouldSyncVaultPath('.obsidian/plugins/calendar/styles.css', true, false, '.obsidian')).toBe(true);
+			expect(
+				shouldSyncVaultPath('.obsidian/plugins/calendar/manifest.json', true, false, '.obsidian')
+			).toBe(true);
+			expect(
+				shouldSyncVaultPath('.obsidian/plugins/calendar/main.js', true, false, '.obsidian')
+			).toBe(true);
+			expect(
+				shouldSyncVaultPath('.obsidian/plugins/calendar/styles.css', true, false, '.obsidian')
+			).toBe(true);
 		});
 
 		it('should exclude plugin data files when syncPluginManifests is opted in', () => {
-			expect(shouldSyncVaultPath('.obsidian/plugins/calendar/data.json', true, false, '.obsidian')).toBe(false);
-			expect(shouldSyncVaultPath('.obsidian/plugins/calendar/subdir/manifest.json', true, false, '.obsidian')).toBe(
-				false
-			);
+			expect(
+				shouldSyncVaultPath('.obsidian/plugins/calendar/data.json', true, false, '.obsidian')
+			).toBe(false);
+			expect(
+				shouldSyncVaultPath(
+					'.obsidian/plugins/calendar/subdir/manifest.json',
+					true,
+					false,
+					'.obsidian'
+				)
+			).toBe(false);
 		});
 
 		it('should sync plugin data files when both plugin options are enabled', () => {
 			expect(
 				shouldSyncVaultPath(
-					'.obsidian/plugins/calendar/data.json', true, false, '.obsidian', false, false, true
+					'.obsidian/plugins/calendar/data.json',
+					true,
+					false,
+					'.obsidian',
+					false,
+					false,
+					true
 				)
 			).toBe(true);
 			expect(
 				shouldSyncVaultPath(
-					'.obsidian/plugins/calendar/settings.json', true, false, '.obsidian', false, false, true
+					'.obsidian/plugins/calendar/settings.json',
+					true,
+					false,
+					'.obsidian',
+					false,
+					false,
+					true
 				)
 			).toBe(false);
 		});
 
 		it('should sync app settings and plugin files simultaneously when both are enabled', () => {
 			expect(shouldSyncVaultPath('.obsidian/app.json', true, true, '.obsidian')).toBe(true);
-			expect(shouldSyncVaultPath('.obsidian/plugins/calendar/main.js', true, true, '.obsidian')).toBe(true);
+			expect(
+				shouldSyncVaultPath('.obsidian/plugins/calendar/main.js', true, true, '.obsidian')
+			).toBe(true);
 			expect(shouldSyncVaultPath('.obsidian/workspace.json', true, true, '.obsidian')).toBe(false);
-			expect(shouldSyncVaultPath('.obsidian/plugins/calendar/data.json', true, true, '.obsidian')).toBe(false);
+			expect(
+				shouldSyncVaultPath('.obsidian/plugins/calendar/data.json', true, true, '.obsidian')
+			).toBe(false);
 		});
 
 		it('always excludes the per-device debug log folder from sync', () => {
 			expect(shouldSyncVaultPath('_OneDriveSyncLogs', false, false, '.obsidian')).toBe(false);
-			expect(shouldSyncVaultPath('_OneDriveSyncLogs/2026-06-04.md', false, false, '.obsidian')).toBe(false);
-			expect(shouldSyncVaultPath('_OneDriveSyncLogs/sub/dir/note.md', true, true, '.obsidian')).toBe(false);
+			expect(
+				shouldSyncVaultPath('_OneDriveSyncLogs/2026-06-04.md', false, false, '.obsidian')
+			).toBe(false);
+			expect(
+				shouldSyncVaultPath('_OneDriveSyncLogs/sub/dir/note.md', true, true, '.obsidian')
+			).toBe(false);
 			// Files that just look similar should still sync — exclusion is
 			// folder-scoped, not name-scoped, so moving a log out of the folder
 			// makes it syncable again.
-			expect(shouldSyncVaultPath('_OneDriveSyncLogs-2026-06-04.md', false, false, '.obsidian')).toBe(true);
-			expect(shouldSyncVaultPath('_OneDriveSyncLogsBackup/foo.md', false, false, '.obsidian')).toBe(true);
-			expect(shouldSyncVaultPath('notes/_OneDriveSyncLogs/x.md', false, false, '.obsidian')).toBe(true);
+			expect(
+				shouldSyncVaultPath('_OneDriveSyncLogs-2026-06-04.md', false, false, '.obsidian')
+			).toBe(true);
+			expect(shouldSyncVaultPath('_OneDriveSyncLogsBackup/foo.md', false, false, '.obsidian')).toBe(
+				true
+			);
+			expect(shouldSyncVaultPath('notes/_OneDriveSyncLogs/x.md', false, false, '.obsidian')).toBe(
+				true
+			);
 		});
 
-		it('never syncs the OneDrive plugin\'s own folder, even with plugin sync enabled', () => {
-			expect(shouldSyncVaultPath('.obsidian/plugins/onedrive-sync', false, false, '.obsidian')).toBe(false);
-			expect(shouldSyncVaultPath('.obsidian/plugins/onedrive-sync/main.js', true, true, '.obsidian')).toBe(false);
-			expect(shouldSyncVaultPath('.obsidian/plugins/onedrive-sync/manifest.json', true, true, '.obsidian')).toBe(false);
+		it("never syncs the OneDrive plugin's own folder, even with plugin sync enabled", () => {
+			expect(
+				shouldSyncVaultPath('.obsidian/plugins/onedrive-sync', false, false, '.obsidian')
+			).toBe(false);
+			expect(
+				shouldSyncVaultPath('.obsidian/plugins/onedrive-sync/main.js', true, true, '.obsidian')
+			).toBe(false);
 			expect(
 				shouldSyncVaultPath(
-					'.obsidian/plugins/onedrive-sync/data.json', true, true, '.obsidian', false, false, true
+					'.obsidian/plugins/onedrive-sync/manifest.json',
+					true,
+					true,
+					'.obsidian'
 				)
 			).toBe(false);
-			expect(shouldSyncVaultPath('.obsidian/plugins/onedrive-sync/styles.css', true, true, '.obsidian')).toBe(false);
+			expect(
+				shouldSyncVaultPath(
+					'.obsidian/plugins/onedrive-sync/data.json',
+					true,
+					true,
+					'.obsidian',
+					false,
+					false,
+					true
+				)
+			).toBe(false);
+			expect(
+				shouldSyncVaultPath('.obsidian/plugins/onedrive-sync/styles.css', true, true, '.obsidian')
+			).toBe(false);
 			// Old plugin folder should also be excluded (migration safety)
-			expect(shouldSyncVaultPath('.obsidian/plugins/obsidian-onedrive', false, false, '.obsidian')).toBe(false);
-			expect(shouldSyncVaultPath('.obsidian/plugins/obsidian-onedrive/main.js', true, true, '.obsidian')).toBe(false);
+			expect(
+				shouldSyncVaultPath('.obsidian/plugins/obsidian-onedrive', false, false, '.obsidian')
+			).toBe(false);
+			expect(
+				shouldSyncVaultPath('.obsidian/plugins/obsidian-onedrive/main.js', true, true, '.obsidian')
+			).toBe(false);
 			// Other plugins are unaffected.
-			expect(shouldSyncVaultPath('.obsidian/plugins/calendar/main.js', true, false, '.obsidian')).toBe(true);
+			expect(
+				shouldSyncVaultPath('.obsidian/plugins/calendar/main.js', true, false, '.obsidian')
+			).toBe(true);
 		});
 
 		it('never syncs Obsidian per-device workspace state files', () => {
 			expect(shouldSyncVaultPath('.obsidian/workspace.json', true, true, '.obsidian')).toBe(false);
-			expect(shouldSyncVaultPath('.obsidian/workspace-mobile.json', true, true, '.obsidian')).toBe(false);
-			expect(shouldSyncVaultPath('.obsidian/workspace-JEFFSTEISL7.json', true, true, '.obsidian')).toBe(false);
-			expect(shouldSyncVaultPath('.obsidian/workspace-JEFFOFFICE3-6.json', true, true, '.obsidian')).toBe(false);
+			expect(shouldSyncVaultPath('.obsidian/workspace-mobile.json', true, true, '.obsidian')).toBe(
+				false
+			);
+			expect(
+				shouldSyncVaultPath('.obsidian/workspace-JEFFSTEISL7.json', true, true, '.obsidian')
+			).toBe(false);
+			expect(
+				shouldSyncVaultPath('.obsidian/workspace-JEFFOFFICE3-6.json', true, true, '.obsidian')
+			).toBe(false);
 			// Other .obsidian files still follow the normal rules.
 			expect(shouldSyncVaultPath('.obsidian/app.json', false, true, '.obsidian')).toBe(true);
 		});
 
 		it('should NOT sync CSS snippets when syncCssSnippets is disabled (default)', () => {
-			expect(shouldSyncVaultPath('.obsidian/snippets/my-style.css', false, false, '.obsidian')).toBe(false);
-			expect(shouldSyncVaultPath('.obsidian/snippets/another.css', false, false, '.obsidian')).toBe(false);
+			expect(
+				shouldSyncVaultPath('.obsidian/snippets/my-style.css', false, false, '.obsidian')
+			).toBe(false);
+			expect(shouldSyncVaultPath('.obsidian/snippets/another.css', false, false, '.obsidian')).toBe(
+				false
+			);
 			expect(shouldSyncVaultPath('.obsidian/snippets', false, false, '.obsidian')).toBe(false);
 		});
 
 		it('should sync CSS snippet files when syncCssSnippets is enabled', () => {
-			expect(shouldSyncVaultPath('.obsidian/snippets/my-style.css', false, false, '.obsidian', true)).toBe(true);
-			expect(shouldSyncVaultPath('.obsidian/snippets/another.css', false, false, '.obsidian', true)).toBe(true);
+			expect(
+				shouldSyncVaultPath('.obsidian/snippets/my-style.css', false, false, '.obsidian', true)
+			).toBe(true);
+			expect(
+				shouldSyncVaultPath('.obsidian/snippets/another.css', false, false, '.obsidian', true)
+			).toBe(true);
 		});
 
 		it('should sync snippets folder itself when syncCssSnippets is enabled', () => {
@@ -444,47 +536,77 @@ describe('pathUtils', () => {
 		});
 
 		it('should NOT sync non-css files in snippets folder', () => {
-			expect(shouldSyncVaultPath('.obsidian/snippets/note.md', false, false, '.obsidian', true)).toBe(false);
-			expect(shouldSyncVaultPath('.obsidian/snippets/style.json', false, false, '.obsidian', true)).toBe(false);
+			expect(
+				shouldSyncVaultPath('.obsidian/snippets/note.md', false, false, '.obsidian', true)
+			).toBe(false);
+			expect(
+				shouldSyncVaultPath('.obsidian/snippets/style.json', false, false, '.obsidian', true)
+			).toBe(false);
 		});
 
 		it('should NOT sync files in subdirectories of snippets folder', () => {
-			expect(shouldSyncVaultPath('.obsidian/snippets/sub/style.css', false, false, '.obsidian', true)).toBe(false);
+			expect(
+				shouldSyncVaultPath('.obsidian/snippets/sub/style.css', false, false, '.obsidian', true)
+			).toBe(false);
 		});
 
 		it('should sync CSS snippets independently of app settings and plugin manifests', () => {
-			expect(shouldSyncVaultPath('.obsidian/snippets/my-style.css', true, true, '.obsidian', true)).toBe(true);
-			expect(shouldSyncVaultPath('.obsidian/snippets/my-style.css', false, false, '.obsidian', true)).toBe(true);
+			expect(
+				shouldSyncVaultPath('.obsidian/snippets/my-style.css', true, true, '.obsidian', true)
+			).toBe(true);
+			expect(
+				shouldSyncVaultPath('.obsidian/snippets/my-style.css', false, false, '.obsidian', true)
+			).toBe(true);
 		});
 
 		it('should work with custom configDir for snippets', () => {
-			expect(shouldSyncVaultPath('.config/snippets/my-style.css', false, false, '.config', true)).toBe(true);
+			expect(
+				shouldSyncVaultPath('.config/snippets/my-style.css', false, false, '.config', true)
+			).toBe(true);
 			// .obsidian/ is not the configDir here -- it is a hidden folder, synced only when opted in
-			expect(shouldSyncVaultPath('.obsidian/snippets/my-style.css', false, false, '.config', true)).toBe(false);
-			expect(shouldSyncVaultPath('.obsidian/snippets/my-style.css', false, false, '.config', false)).toBe(false);
+			expect(
+				shouldSyncVaultPath('.obsidian/snippets/my-style.css', false, false, '.config', true)
+			).toBe(false);
+			expect(
+				shouldSyncVaultPath('.obsidian/snippets/my-style.css', false, false, '.config', false)
+			).toBe(false);
 		});
 
 		it('should NOT sync bookmarks when syncBookmarks is disabled (default)', () => {
-			expect(shouldSyncVaultPath('.obsidian/bookmarks.json', false, false, '.obsidian')).toBe(false);
+			expect(shouldSyncVaultPath('.obsidian/bookmarks.json', false, false, '.obsidian')).toBe(
+				false
+			);
 		});
 
 		it('should sync bookmarks.json when syncBookmarks is enabled', () => {
-			expect(shouldSyncVaultPath('.obsidian/bookmarks.json', false, false, '.obsidian', false, true)).toBe(true);
+			expect(
+				shouldSyncVaultPath('.obsidian/bookmarks.json', false, false, '.obsidian', false, true)
+			).toBe(true);
 		});
 
 		it('should sync bookmarks independently of app settings and plugin manifests', () => {
-			expect(shouldSyncVaultPath('.obsidian/bookmarks.json', true, true, '.obsidian', false, true)).toBe(true);
-			expect(shouldSyncVaultPath('.obsidian/bookmarks.json', false, false, '.obsidian', false, true)).toBe(true);
+			expect(
+				shouldSyncVaultPath('.obsidian/bookmarks.json', true, true, '.obsidian', false, true)
+			).toBe(true);
+			expect(
+				shouldSyncVaultPath('.obsidian/bookmarks.json', false, false, '.obsidian', false, true)
+			).toBe(true);
 		});
 
 		it('should NOT sync bookmarks when syncBookmarks is disabled even if other settings are on', () => {
-			expect(shouldSyncVaultPath('.obsidian/bookmarks.json', true, true, '.obsidian', true, false)).toBe(false);
+			expect(
+				shouldSyncVaultPath('.obsidian/bookmarks.json', true, true, '.obsidian', true, false)
+			).toBe(false);
 		});
 
 		it('should work with custom configDir for bookmarks', () => {
-			expect(shouldSyncVaultPath('.config/bookmarks.json', false, false, '.config', false, true)).toBe(true);
+			expect(
+				shouldSyncVaultPath('.config/bookmarks.json', false, false, '.config', false, true)
+			).toBe(true);
 			// .obsidian/ is not the configDir here -- it is a hidden folder, synced only when opted in
-			expect(shouldSyncVaultPath('.obsidian/bookmarks.json', false, false, '.config', false, true)).toBe(false);
+			expect(
+				shouldSyncVaultPath('.obsidian/bookmarks.json', false, false, '.config', false, true)
+			).toBe(false);
 		});
 	});
 
@@ -505,13 +627,19 @@ describe('pathUtils', () => {
 describe('additional sync folders', () => {
 	it('normalizes user input', () => {
 		expect(
-			normalizeAdditionalSyncFolders([' .claude ', '.claude/', '\\.xyz', '', '../x', 'a/../b'], '.obsidian')
+			normalizeAdditionalSyncFolders(
+				[' .claude ', '.claude/', '\\.xyz', '', '../x', 'a/../b'],
+				'.obsidian'
+			)
 		).toEqual(['.claude', '.xyz']);
 	});
 
 	it('rejects non-hidden folders and the config dir with a reason', () => {
 		expect(
-			validateAdditionalSyncFolders(['.claude', 'Attachments', 'notes/.hidden', '.obsidian', '.obsidian/x', '../x'], '.obsidian')
+			validateAdditionalSyncFolders(
+				['.claude', 'Attachments', 'notes/.hidden', '.obsidian', '.obsidian/x', '../x'],
+				'.obsidian'
+			)
 		).toEqual({
 			folders: ['.claude'],
 			rejected: [
@@ -581,7 +709,10 @@ describe('per-device sync filter in shouldSyncVaultPath', () => {
 		expect(sync('PDFs/big.pdf', { excludeFolders: ['PDFs'] })).toBe(false);
 		expect(sync('PDFsX/big.pdf', { excludeFolders: ['PDFs'] })).toBe(true);
 		expect(
-			sync('.claude/cache/x', { includeHiddenFolders: ['.claude'], excludeFolders: ['.claude/cache'] })
+			sync('.claude/cache/x', {
+				includeHiddenFolders: ['.claude'],
+				excludeFolders: ['.claude/cache'],
+			})
 		).toBe(false);
 	});
 
@@ -593,9 +724,10 @@ describe('per-device sync filter in shouldSyncVaultPath', () => {
 });
 
 describe('device scope helpers', () => {
-	it('never syncs this plugin\'s folder inside an included folder (another config layout)', () => {
+	it("never syncs this plugin's folder inside an included folder (another config layout)", () => {
 		const filter = { includeHiddenFolders: ['.obsidian'] };
-		const sync = (p: string) => shouldSyncVaultPath(p, true, true, '.config', true, true, true, filter);
+		const sync = (p: string) =>
+			shouldSyncVaultPath(p, true, true, '.config', true, true, true, filter);
 		expect(sync('.obsidian/app.json')).toBe(true);
 		expect(sync('.obsidian/plugins/onedrive-sync/data.json')).toBe(false);
 		expect(sync('.obsidian/plugins/obsidian-onedrive/data.json')).toBe(false);
@@ -614,7 +746,9 @@ describe('device scope helpers', () => {
 
 	it('lists folders entering scope: new includes and dropped excludes', () => {
 		expect(getFoldersEnteringScope(undefined, {})).toEqual([]);
-		expect(getFoldersEnteringScope(undefined, { includeHiddenFolders: ['.claude'] })).toEqual(['.claude']);
+		expect(getFoldersEnteringScope(undefined, { includeHiddenFolders: ['.claude'] })).toEqual([
+			'.claude',
+		]);
 		expect(
 			getFoldersEnteringScope(
 				{ includeHiddenFolders: ['.claude'], excludeFolders: ['PDFs', 'Big'] },

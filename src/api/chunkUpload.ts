@@ -9,7 +9,12 @@ import { OneDriveUploadSession, OneDriveItem } from '../types';
 import { SYNC_CONFIG, GRAPH_API_ENDPOINT } from '../constants';
 import { logger } from '../utils/logger';
 import { retryWithBackoff } from '../utils/retry';
-import { extractStatusCode, oneDriveHttpError, requestOneDriveUrl, wrapOneDriveError } from '../utils/errors';
+import {
+	extractStatusCode,
+	oneDriveHttpError,
+	requestOneDriveUrl,
+	wrapOneDriveError,
+} from '../utils/errors';
 import { OneDriveClient } from './oneDriveClient';
 
 // How many times a large-file upload may consult the session's
@@ -66,12 +71,17 @@ export class ChunkUploader {
 	 * built-in that is not available on Android / iOS.
 	 */
 	private async uploadSmallFile(
-		filePath: string, content: ArrayBuffer, ifMatch?: string | null, itemId?: string
+		filePath: string,
+		content: ArrayBuffer,
+		ifMatch?: string | null,
+		itemId?: string
 	): Promise<OneDriveItem> {
 		logger.debug('Using simple upload for small file');
 
 		try {
-			const apiPath = itemId ? `${this.client.getItemEndpoint(itemId)}/content` : this.client.buildEndpoint(filePath, 'content');
+			const apiPath = itemId
+				? `${this.client.getItemEndpoint(itemId)}/content`
+				: this.client.buildEndpoint(filePath, 'content');
 			const conflictQuery = ifMatch === null ? '?@microsoft.graph.conflictBehavior=fail' : '';
 			const url = `${GRAPH_API_ENDPOINT}${apiPath}${conflictQuery}`;
 
@@ -183,7 +193,9 @@ export class ChunkUploader {
 	 * Create an upload session
 	 */
 	private async createUploadSession(
-		filePath: string, ifMatch?: string | null, itemId?: string
+		filePath: string,
+		ifMatch?: string | null,
+		itemId?: string
 	): Promise<OneDriveUploadSession> {
 		logger.debug('Creating upload session for:', filePath);
 

@@ -10,7 +10,9 @@ function createMockApp() {
 	return {
 		secretStorage: {
 			getSecret: vi.fn((id: string) => secrets.get(id) || null),
-			setSecret: vi.fn((id: string, value: string) => { secrets.set(id, value); }),
+			setSecret: vi.fn((id: string, value: string) => {
+				secrets.set(id, value);
+			}),
 			listSecrets: vi.fn(() => Array.from(secrets.keys())),
 		},
 	} as any;
@@ -57,7 +59,10 @@ describe('TokenStorage', () => {
 
 			expect(mockApp.secretStorage.setSecret).toHaveBeenCalledWith('access-token', 'access');
 			expect(mockApp.secretStorage.setSecret).toHaveBeenCalledWith('refresh-token', 'refresh');
-			expect(mockApp.secretStorage.setSecret).toHaveBeenCalledWith('token-expires-at', expect.any(String));
+			expect(mockApp.secretStorage.setSecret).toHaveBeenCalledWith(
+				'token-expires-at',
+				expect.any(String)
+			);
 			expect(mockApp.secretStorage.setSecret).toHaveBeenCalledWith('token-expires-in', '3600');
 		});
 	});

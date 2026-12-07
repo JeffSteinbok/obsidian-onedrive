@@ -89,10 +89,12 @@ export class LargeDeleteWarningModal extends Modal {
 				})
 			)
 			.addButton((b) =>
-				b.setButtonText(t(reconcile ? 'reconcileModal.proceed' : 'largeDeleteModal.proceed')).onClick(() => {
-					this.decision = 'proceed';
-					this.close();
-				})
+				b
+					.setButtonText(t(reconcile ? 'reconcileModal.proceed' : 'largeDeleteModal.proceed'))
+					.onClick(() => {
+						this.decision = 'proceed';
+						this.close();
+					})
 			);
 	}
 

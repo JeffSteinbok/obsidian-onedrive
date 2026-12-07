@@ -162,7 +162,7 @@ export function parseHttpError(
  * Add operation context while keeping the fields and error types used by retry and sync.
  */
 export function wrapOneDriveError(context: string, error: unknown): OneDriveError {
-	const details = error && typeof error === 'object' ? error as Record<string, unknown> : {};
+	const details = error && typeof error === 'object' ? (error as Record<string, unknown>) : {};
 	const message = `${context}: ${typeof details.message === 'string' ? details.message : 'Unknown error'}`;
 	const code = typeof details.code === 'string' ? details.code : undefined;
 	const retryAfter = parsePositiveRetryAfterSeconds(details.retryAfter);
@@ -254,7 +254,9 @@ export function extractStatusCode(error: unknown): number | undefined {
  * Extract retry delay from error
  */
 export function getRetryDelay(error: Error): number | undefined {
-	const retryAfter = parsePositiveRetryAfterSeconds((error as Error & { retryAfter?: unknown }).retryAfter);
+	const retryAfter = parsePositiveRetryAfterSeconds(
+		(error as Error & { retryAfter?: unknown }).retryAfter
+	);
 	if (retryAfter !== undefined) return retryAfter * 1000;
 	if (error instanceof RateLimitError) return DEFAULT_RETRY_AFTER_SECONDS * 1000;
 	return undefined;

@@ -96,12 +96,14 @@ gh workflow run prerelease.yml -f bump_type=major-beta   # 1.2.3 → 2.0.0-beta.
 ```
 
 **Key feature:** You can trigger a prerelease from any branch:
+
 - From `main`: Builds and releases current main code
 - From a feature branch: Builds from that branch's code, but commits `manifest-beta.json` to `main`
 
 This allows testing unmerged PR code via BRAT without polluting PR branches with version bumps.
 
 The workflow:
+
 1. Checks out `main`
 2. Merges the triggering branch (if not main) for the build
 3. Bumps `manifest-beta.json` version

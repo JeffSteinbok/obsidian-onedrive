@@ -11,14 +11,20 @@ import { OneDriveAccessMode } from '../../src/types';
 describe('resolveOAuthEndpoints', () => {
 	it('resolves the consumers authority for personal accounts', () => {
 		const endpoints = resolveOAuthEndpoints('personal', undefined);
-		expect(endpoints.DEVICE_CODE).toBe('https://login.microsoftonline.com/consumers/oauth2/v2.0/devicecode');
+		expect(endpoints.DEVICE_CODE).toBe(
+			'https://login.microsoftonline.com/consumers/oauth2/v2.0/devicecode'
+		);
 		expect(endpoints.TOKEN).toBe('https://login.microsoftonline.com/consumers/oauth2/v2.0/token');
-		expect(endpoints.AUTHORIZE).toBe('https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize');
+		expect(endpoints.AUTHORIZE).toBe(
+			'https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize'
+		);
 	});
 
 	it('resolves the organizations authority for work/school accounts', () => {
 		const endpoints = resolveOAuthEndpoints('work-school', undefined);
-		expect(endpoints.DEVICE_CODE).toBe('https://login.microsoftonline.com/organizations/oauth2/v2.0/devicecode');
+		expect(endpoints.DEVICE_CODE).toBe(
+			'https://login.microsoftonline.com/organizations/oauth2/v2.0/devicecode'
+		);
 	});
 
 	it('resolves a tenant-specific authority when a tenant ID is configured', () => {
@@ -53,23 +59,37 @@ describe('resolveOAuthEndpoints', () => {
 	});
 
 	it('accepts a different identity host for future national-cloud support', () => {
-		const endpoints = resolveOAuthEndpoints('personal', undefined, 'https://login.microsoftonline.us');
-		expect(endpoints.DEVICE_CODE).toBe('https://login.microsoftonline.us/consumers/oauth2/v2.0/devicecode');
+		const endpoints = resolveOAuthEndpoints(
+			'personal',
+			undefined,
+			'https://login.microsoftonline.us'
+		);
+		expect(endpoints.DEVICE_CODE).toBe(
+			'https://login.microsoftonline.us/consumers/oauth2/v2.0/devicecode'
+		);
 	});
 });
 
 describe('resolveOAuthScopes', () => {
 	it('requests the app folder scope for personal accounts in App Folder mode', () => {
-		expect(resolveOAuthScopes('personal', OneDriveAccessMode.APP_FOLDER)).toEqual(OAUTH_SCOPES_APP_FOLDER);
+		expect(resolveOAuthScopes('personal', OneDriveAccessMode.APP_FOLDER)).toEqual(
+			OAUTH_SCOPES_APP_FOLDER
+		);
 	});
 
 	it('requests the full access scope for personal accounts in Full Access mode', () => {
-		expect(resolveOAuthScopes('personal', OneDriveAccessMode.FULL_ACCESS)).toEqual(OAUTH_SCOPES_FULL_ACCESS);
+		expect(resolveOAuthScopes('personal', OneDriveAccessMode.FULL_ACCESS)).toEqual(
+			OAUTH_SCOPES_FULL_ACCESS
+		);
 	});
 
 	it('never requests the app folder scope for work/school or tenant accounts', () => {
-		expect(resolveOAuthScopes('work-school', OneDriveAccessMode.APP_FOLDER)).toEqual(OAUTH_SCOPES_WORK_SCHOOL);
-		expect(resolveOAuthScopes('tenant', OneDriveAccessMode.FULL_ACCESS)).toEqual(OAUTH_SCOPES_WORK_SCHOOL);
+		expect(resolveOAuthScopes('work-school', OneDriveAccessMode.APP_FOLDER)).toEqual(
+			OAUTH_SCOPES_WORK_SCHOOL
+		);
+		expect(resolveOAuthScopes('tenant', OneDriveAccessMode.FULL_ACCESS)).toEqual(
+			OAUTH_SCOPES_WORK_SCHOOL
+		);
 		expect(resolveOAuthScopes('work-school', OneDriveAccessMode.APP_FOLDER)).not.toContain(
 			'Files.ReadWrite.AppFolder'
 		);
@@ -78,11 +98,17 @@ describe('resolveOAuthScopes', () => {
 	it('requests a scope that covers shared folders for work/school accounts', () => {
 		// Work/school accounts are forced into Full Access mode, which exposes the
 		// shared-folder browser — that reads other drives.
-		expect(resolveOAuthScopes('work-school', OneDriveAccessMode.FULL_ACCESS)).toContain('Files.ReadWrite.All');
+		expect(resolveOAuthScopes('work-school', OneDriveAccessMode.FULL_ACCESS)).toContain(
+			'Files.ReadWrite.All'
+		);
 	});
 
 	it('always includes offline_access so refresh tokens are issued', () => {
-		expect(resolveOAuthScopes('personal', OneDriveAccessMode.APP_FOLDER)).toContain('offline_access');
-		expect(resolveOAuthScopes('work-school', OneDriveAccessMode.FULL_ACCESS)).toContain('offline_access');
+		expect(resolveOAuthScopes('personal', OneDriveAccessMode.APP_FOLDER)).toContain(
+			'offline_access'
+		);
+		expect(resolveOAuthScopes('work-school', OneDriveAccessMode.FULL_ACCESS)).toContain(
+			'offline_access'
+		);
 	});
 });

@@ -74,7 +74,10 @@ tester.run('no-deprecated-display', plugin.rules['no-deprecated-display'], {
 
 // ── no-bare-timers (sibling rule — same "forbidden API" class) ────────────────
 tester.run('no-bare-timers', plugin.rules['no-bare-timers'], {
-	valid: [{ code: `window.setTimeout(() => {}, 1000);` }, { code: `window.setInterval(() => {}, 1000);` }],
+	valid: [
+		{ code: `window.setTimeout(() => {}, 1000);` },
+		{ code: `window.setInterval(() => {}, 1000);` },
+	],
 	invalid: [
 		{
 			code: `setTimeout(() => {}, 1000);`,

@@ -31,7 +31,12 @@
 
 import { requestUrl } from 'obsidian';
 import { DeviceCodeResponse, TokenResponse, AuthenticationError, OneDriveError } from '../types';
-import { OAuthEndpointSet, OAUTH_ENDPOINTS, OAUTH_SCOPES_APP_FOLDER, DEFAULT_ONEDRIVE_CLIENT_ID } from '../constants';
+import {
+	OAuthEndpointSet,
+	OAUTH_ENDPOINTS,
+	OAUTH_SCOPES_APP_FOLDER,
+	DEFAULT_ONEDRIVE_CLIENT_ID,
+} from '../constants';
 import { logger } from '../utils/logger';
 import { parseHttpError } from '../utils/errors';
 import { timerApi } from '../utils/timerApi';
@@ -94,7 +99,9 @@ export class DeviceCodeFlowClient {
 
 			const data = response.json as unknown as DeviceCodeResponse;
 
-			logger.debug(`Device code received (expires_in=${data.expires_in}, uri=${data.verification_uri})`);
+			logger.debug(
+				`Device code received (expires_in=${data.expires_in}, uri=${data.verification_uri})`
+			);
 
 			return data;
 		} catch (error) {
@@ -322,7 +329,13 @@ export class DeviceCodeFlowClient {
 			const deviceCode = await this.requestDeviceCode();
 			this.checkCancellation(signal);
 			onDeviceCode(deviceCode.user_code, deviceCode.verification_uri);
-			return this.poll(deviceCode.device_code, deviceCode.interval, deviceCode.expires_in, signal, onPending);
+			return this.poll(
+				deviceCode.device_code,
+				deviceCode.interval,
+				deviceCode.expires_in,
+				signal,
+				onPending
+			);
 		});
 	}
 }

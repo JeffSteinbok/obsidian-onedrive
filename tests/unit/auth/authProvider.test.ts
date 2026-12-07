@@ -73,12 +73,17 @@ describe('OneDriveAuthProvider', () => {
 		'stores refreshed credentials with returned refresh token %s',
 		async (refreshToken) => {
 			const { provider, tokenStorage, deviceCodeClient, onAuthRequired } = createProvider();
-			deviceCodeClient.refreshToken.mockResolvedValue({ ...refreshedTokens, refresh_token: refreshToken });
+			deviceCodeClient.refreshToken.mockResolvedValue({
+				...refreshedTokens,
+				refresh_token: refreshToken,
+			});
 
 			await expect(provider.getAccessToken()).resolves.toBe('fresh-access-token');
 			expect(deviceCodeClient.refreshToken).toHaveBeenCalledExactlyOnceWith('old-refresh-token');
 			expect(tokenStorage.setTokens).toHaveBeenCalledExactlyOnceWith(
-				'fresh-access-token', refreshToken ?? 'old-refresh-token', 3600
+				'fresh-access-token',
+				refreshToken ?? 'old-refresh-token',
+				3600
 			);
 			expect(onAuthRequired).not.toHaveBeenCalled();
 		}
@@ -87,16 +92,21 @@ describe('OneDriveAuthProvider', () => {
 	it('shares one refresh and one credential write across concurrent callers', async () => {
 		const { provider, tokenStorage, deviceCodeClient } = createProvider();
 		let completeRefresh!: (tokens: typeof refreshedTokens) => void;
-		deviceCodeClient.refreshToken.mockReturnValue(new Promise((resolve) => {
-			completeRefresh = resolve;
-		}));
+		deviceCodeClient.refreshToken.mockReturnValue(
+			new Promise((resolve) => {
+				completeRefresh = resolve;
+			})
+		);
 
 		const first = provider.getAccessToken();
 		const second = provider.getAccessToken();
 		expect(deviceCodeClient.refreshToken).toHaveBeenCalledExactlyOnceWith('old-refresh-token');
 
 		completeRefresh(refreshedTokens);
-		await expect(Promise.all([first, second])).resolves.toEqual(['fresh-access-token', 'fresh-access-token']);
+		await expect(Promise.all([first, second])).resolves.toEqual([
+			'fresh-access-token',
+			'fresh-access-token',
+		]);
 		expect(tokenStorage.setTokens).toHaveBeenCalledOnce();
 	});
 
@@ -104,23 +114,28 @@ describe('OneDriveAuthProvider', () => {
 	it.each([
 		['network error', new Error('connection lost')],
 		['invalid_grant', new OneDriveError('refresh token revoked', 'invalid_grant', 400)],
-	])('rejects concurrent callers after a %s and permits the next refresh', async (_scenario, error) => {
-		const { provider, tokenStorage, deviceCodeClient, onAuthRequired } = createProvider();
-		deviceCodeClient.refreshToken.mockRejectedValueOnce(error).mockResolvedValueOnce(refreshedTokens);
+	])(
+		'rejects concurrent callers after a %s and permits the next refresh',
+		async (_scenario, error) => {
+			const { provider, tokenStorage, deviceCodeClient, onAuthRequired } = createProvider();
+			deviceCodeClient.refreshToken
+				.mockRejectedValueOnce(error)
+				.mockResolvedValueOnce(refreshedTokens);
 
-		const first = provider.getAccessToken();
-		const second = provider.getAccessToken();
-		await Promise.all([
-			expect(first).rejects.toBeInstanceOf(AuthenticationError),
-			expect(second).rejects.toBeInstanceOf(AuthenticationError),
-		]);
-		expect(onAuthRequired).toHaveBeenCalledOnce();
-		expect(tokenStorage.setTokens).not.toHaveBeenCalled();
+			const first = provider.getAccessToken();
+			const second = provider.getAccessToken();
+			await Promise.all([
+				expect(first).rejects.toBeInstanceOf(AuthenticationError),
+				expect(second).rejects.toBeInstanceOf(AuthenticationError),
+			]);
+			expect(onAuthRequired).toHaveBeenCalledOnce();
+			expect(tokenStorage.setTokens).not.toHaveBeenCalled();
 
-		await expect(provider.getAccessToken()).resolves.toBe('fresh-access-token');
-		expect(deviceCodeClient.refreshToken).toHaveBeenCalledTimes(2);
-		expect(onAuthRequired).toHaveBeenCalledOnce();
-	});
+			await expect(provider.getAccessToken()).resolves.toBe('fresh-access-token');
+			expect(deviceCodeClient.refreshToken).toHaveBeenCalledTimes(2);
+			expect(onAuthRequired).toHaveBeenCalledOnce();
+		}
+	);
 
 	it('discards refreshed credentials when the authentication scope changes during the request', async () => {
 		let isCurrent = true;
