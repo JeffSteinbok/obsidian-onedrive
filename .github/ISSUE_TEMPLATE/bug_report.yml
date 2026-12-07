@@ -56,7 +56,7 @@ body:
       description: |
         Enable debug logging in plugin settings (Settings → OneDrive Sync → Log Level → Debug), 
         reproduce the issue, then paste the log file contents here. 
-        Logs are saved to _OneDriveSyncLogs/ in your vault.
+        Open the daily .log file from the _OneDriveSyncLogs/ folder of your vault in a text editor.
       render: text
     validations:
       required: true
