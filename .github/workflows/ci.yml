@@ -16,6 +16,8 @@ jobs:
           node-version: '24'
           cache: 'npm'
       - run: npm ci
+      # ESLint also runs the Obsidian community rules.
+
       - run: npm run lint
       - run: npm run format:check
       - name: Check formatting after a version bump
@@ -27,8 +29,6 @@ jobs:
           npx prettier --check --config .prettierrc "$bump_dir/manifest.json" "$bump_dir/versions.json"
       - run: npm run build
       - run: npx vitest run --coverage
-      - name: Run Obsidian community validator
-        run: npm run validate-obsidian
 
   # The job above runs in UTC, which hides date handling that only agrees with
   # itself at offset zero — a test asserting a local calendar date from a

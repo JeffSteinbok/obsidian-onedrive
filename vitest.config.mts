@@ -2,9 +2,10 @@ import { defineConfig } from 'vitest/config';
 import path from 'path';
 
 export default defineConfig({
+	oxc: { decorator: { legacy: true } },
 	resolve: {
 		alias: {
-			obsidian: path.resolve(__dirname, 'tests/__mocks__/obsidian.ts'),
+			obsidian: path.resolve(import.meta.dirname, 'tests/__mocks__/obsidian.ts'),
 		},
 	},
 	test: {
