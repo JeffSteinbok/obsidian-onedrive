@@ -54,6 +54,7 @@
  * @see ConflictResolver for conflict handling strategies
  */
 
+import ignore, { type Ignore } from 'ignore';
 import { App, Notice, TAbstractFile, TFile, TFolder } from 'obsidian';
 import { FileOperations } from '../api/fileOperations';
 import { OneDriveClient } from '../api/oneDriveClient';
@@ -234,6 +235,11 @@ function copySyncScope(scope: SyncScope) {
 }
 
 type ReconcileResult = 'completed' | 'cancelled';
+
+interface IgnoreMatchers {
+	defaults: Ignore;
+	custom: Ignore;
+}
 
 /**
  * Main sync engine
@@ -886,7 +892,7 @@ export class SyncEngine {
 	 *
 	 * In pull-only mode, returns empty changes (local edits are not uploaded).
 	 */
-	private async gatherLocalChanges(ignoreMatchers: RegExp[]): Promise<LocalChangesResult> {
+	private async gatherLocalChanges(ignoreMatchers: IgnoreMatchers): Promise<LocalChangesResult> {
 		const externalPaths: string[] = [];
 		const allLocalChanges = this.eventManager.getDirtyFiles().filter((change) => {
 			if (isVaultRelativePath(change.path) &&
@@ -926,20 +932,19 @@ export class SyncEngine {
 				logger.debug(`Skipping ${change.path}: outside this run's sync scope`);
 				return false;
 			}
-			if (this.shouldIgnorePath(change.path, ignoreMatchers)) {
+			const isFolder =
+				change.type === LocalChangeType.FOLDER_CREATE ||
+				change.type === LocalChangeType.FOLDER_DELETE ||
+				change.type === LocalChangeType.FOLDER_RENAME;
+			if (this.shouldIgnorePath(change.path, ignoreMatchers, isFolder)) {
 				ignoredLocalPaths.push(change.path);
 				return false;
 			}
-			// Separate folder operations from file operations
-			if (
-				change.type === LocalChangeType.FOLDER_CREATE ||
-					change.type === LocalChangeType.FOLDER_DELETE ||
-					change.type === LocalChangeType.FOLDER_RENAME
-				) {
-					folderChanges.push(change);
-					return false;
-				}
-				return true;
+			if (isFolder) {
+				folderChanges.push(change);
+				return false;
+			}
+			return true;
 		});
 		if (ignoredLocalPaths.length > 0) {
 			this.eventManager.removeDirtyPaths(ignoredLocalPaths);
@@ -1037,7 +1042,7 @@ export class SyncEngine {
 	 * the upload survive to the next cycle, and makes it retry on failure.
 	 */
 	private async discoverUnuploadedTrackedFiles(
-		ignoreMatchers: RegExp[],
+		ignoreMatchers: IgnoreMatchers,
 		dirtyPaths: Set<string>
 	): Promise<LocalChange[]> {
 		const adapter = this.app.vault.adapter;
@@ -1095,7 +1100,7 @@ export class SyncEngine {
 	 * too weak a signal to delete it from OneDrive and every other device.
 	 */
 	private async detectExternalVaultChanges(
-		ignoreMatchers: RegExp[],
+		ignoreMatchers: IgnoreMatchers,
 		queuedPaths: Set<string>
 	): Promise<LocalChange[]> {
 		const changes: LocalChange[] = [];
@@ -1158,7 +1163,7 @@ export class SyncEngine {
 	}
 
 	private discoverUntrackedLocalFolders(
-		ignoreMatchers: RegExp[],
+		ignoreMatchers: IgnoreMatchers,
 		existingFolderChanges: LocalChange[]
 	): LocalChange[] {
 		const pendingFolderPaths = new Set(existingFolderChanges.map((change) => change.path));
@@ -1180,7 +1185,7 @@ export class SyncEngine {
 					!pendingFolderPaths.has(path) &&
 					!this.stateManager.getFolderIdByPath(path) &&
 					this.shouldSyncPath(path) &&
-					!this.shouldIgnorePath(path, ignoreMatchers)
+					!this.shouldIgnorePath(path, ignoreMatchers, true)
 				) {
 					discovered.push({ path, type: LocalChangeType.FOLDER_CREATE });
 					pendingFolderPaths.add(path);
@@ -1204,7 +1209,7 @@ export class SyncEngine {
 	 *   by the caller) — checked as a Set so large config sets stay O(1) per path.
 	 */
 	private async detectConfigFileChanges(
-		ignoreMatchers: RegExp[],
+		ignoreMatchers: IgnoreMatchers,
 		dirtyPaths: Set<string>
 	): Promise<LocalChange[]> {
 		const adapter = this.app.vault.adapter;
@@ -1376,7 +1381,7 @@ export class SyncEngine {
 	 * (needed later to prune empty local folders).
 	 */
 	private async fetchAndFilterRemoteChanges(
-		ignoreMatchers: RegExp[],
+		ignoreMatchers: IgnoreMatchers,
 		progress: ProgressFn
 	): Promise<RemoteChangesResult> {
 		progress(t('progress.fetchingRemoteChanges'));
@@ -1541,7 +1546,7 @@ export class SyncEngine {
 		items: OneDriveItem[],
 		obsidianItems: OneDriveItem[],
 		synthesizedDeletes: OneDriveItem[],
-		ignoreMatchers: RegExp[]
+		ignoreMatchers: IgnoreMatchers
 	): OneDriveItem[] {
 		return [
 			...items.filter((item) => {
@@ -1580,7 +1585,7 @@ export class SyncEngine {
 	 */
 	private async addFirstSyncUploads(
 		operations: SyncOperation[],
-		ignoreMatchers: RegExp[],
+		ignoreMatchers: IgnoreMatchers,
 		comparisonFailures: ReadonlySet<string>
 	): Promise<number> {
 		const remoteCoveredPaths = new Set(comparisonFailures);
@@ -3482,53 +3487,34 @@ export class SyncEngine {
 		return normalizedPath;
 	}
 
-	private async loadIgnoreMatchers(): Promise<RegExp[]> {
-		const patterns = [...SyncEngine.DEFAULT_IGNORE_PATTERNS];
+	private async loadIgnoreMatchers(): Promise<IgnoreMatchers> {
+		const defaults = ignore({ ignorecase: false }).add(SyncEngine.DEFAULT_IGNORE_PATTERNS);
+		const custom = ignore({ ignorecase: false });
 
 		try {
 			const content = await this.app.vault.adapter.read('.syncIgnore');
-			if (typeof content === 'string' && content.trim().length > 0) {
-				patterns.push(...this.parseSyncIgnorePatterns(content));
+			if (typeof content === 'string') {
+				const patterns = content
+					.split(/\r?\n/)
+					.map((line) => line.trim())
+					.filter((line) => line.length > 0 && !line.startsWith('#') && !line.startsWith('!'))
+					.map((line) => line.replace(/^\.\//, '').replace(/^([#!])/, '\\$1'));
+				custom.add(patterns);
 			}
 		} catch {
 			// Ignore missing or unreadable .syncIgnore files
 		}
 
-		return patterns.map((pattern) => this.patternToRegex(pattern));
+		return { defaults, custom };
 	}
 
-	private parseSyncIgnorePatterns(content: string): string[] {
-		return content
-			.split(/\r?\n/)
-			.map((line) => line.trim())
-			.filter((line) => line.length > 0 && !line.startsWith('#') && !line.startsWith('!'))
-			.map((line) => line.replace(/^\.\//, '').replace(/^\/+/, ''));
-	}
-
-	private patternToRegex(pattern: string): RegExp {
-		let normalizedPattern = normalizePath(pattern);
-		if (normalizedPattern.endsWith('/')) {
-			normalizedPattern = `${normalizedPattern}**`;
-		}
-
-		const wildcardToken = '__DOUBLE_STAR__';
-		const hasPathSeparator = normalizedPattern.includes('/');
-		let regexPattern = normalizedPattern.replace(/\*\*/g, wildcardToken);
-		regexPattern = regexPattern.replace(/[.+^${}()|[\]\\/]/g, '\\$&');
-		regexPattern = regexPattern.replace(/\*/g, '[^/]*');
-		regexPattern = regexPattern.replace(new RegExp(wildcardToken, 'g'), '.*');
-
-		if (hasPathSeparator) {
-			return new RegExp(`^${regexPattern}$`);
-		}
-
-		return new RegExp(`(^|/)${regexPattern}$`);
-	}
-
-	private shouldIgnorePath(path: string, ignoreMatchers: RegExp[]): boolean {
-		if (!path) return false;
-		const normalizedPath = normalizePath(path).replace(/^\/+/, '');
-		return ignoreMatchers.some((matcher) => matcher.test(normalizedPath));
+	private shouldIgnorePath(path: string, ignoreMatchers: IgnoreMatchers, isFolder = false): boolean {
+		const normalizedPath = normalizePath(path).replace(/^\/+|\/+$/g, '');
+		if (!ignore.isPathValid(normalizedPath)) return false;
+		// The built-in temporary patterns match only the final path component.
+		const name = normalizedPath.slice(normalizedPath.lastIndexOf('/') + 1);
+		const matchPath = isFolder ? normalizedPath + '/' : normalizedPath;
+		return ignoreMatchers.defaults.ignores(name) || ignoreMatchers.custom.ignores(matchPath);
 	}
 
 	/**
@@ -3538,7 +3524,7 @@ export class SyncEngine {
 	 */
 	private async gatherReconcileLocalFiles(
 		remoteFiles: ReadonlyMap<string, OneDriveItem>,
-		ignoreMatchers: RegExp[]
+		ignoreMatchers: IgnoreMatchers
 	): Promise<Map<string, { mtime: number; size: number }>> {
 		const inScope = (path: string) =>
 			this.shouldSyncPath(path) && !this.shouldIgnorePath(path, ignoreMatchers);
@@ -3570,7 +3556,7 @@ export class SyncEngine {
 	}
 
 	/** Use current OneDrive paths and metadata when retrying an authoritative transfer. */
-	private async planReconcileRetries(ignoreMatchers: RegExp[]): Promise<{
+	private async planReconcileRetries(ignoreMatchers: IgnoreMatchers): Promise<{
 		retries: ReconcileOperation[];
 		attemptedPaths: Set<string>;
 	}> {

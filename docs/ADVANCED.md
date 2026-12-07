@@ -9,8 +9,11 @@ Create a `.syncIgnore` file at your vault root to skip extra files/folders from 
 - One pattern per line
 - `#` starts a comment
 - `!` negation patterns are not supported
-- Folder pattern example: `private/`
-- Wildcard example: `*.tmp`
+- A bare name such as `private` matches files and folders at any depth, including the contents of matching folders.
+- A trailing slash restricts a pattern to folders. `private/` matches both `private/` and `notes/private/`.
+- A leading slash or a slash between path components anchors the pattern to the vault root. `/private/` matches only the top-level folder, and `attachments/videos/` matches that exact folder path.
+- `*` matches zero or more characters within a path component, `?` matches one character, and `[ab]` matches either `a` or `b`. For example, `draft?.md` matches `draft1.md`, and `draft[ab].md` matches `drafta.md` and `draftb.md`.
+- Use `**` to match across folder levels, as in `attachments/**/scratch.md`.
 
 **Example `.syncIgnore`:**
 ```

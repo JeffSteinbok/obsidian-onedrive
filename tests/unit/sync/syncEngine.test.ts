@@ -1937,6 +1937,32 @@ describe('SyncEngine', () => {
 		expect(mockApp.vault.adapter.writeBinary).toHaveBeenCalledWith('notes/keep.md', expect.any(ArrayBuffer));
 	});
 
+	it.each([
+		['draft?.md', ['draft1.md', 'notes/drafta.md'], ['draf.md', 'draft.md', 'draft12.md', 'draft/.md']],
+		['draft[ab].md', ['drafta.md', 'notes/draftb.md'], ['draftc.md', 'draft[ab].md']],
+		['draft[0-9].md', ['draft1.md'], ['drafta.md']],
+		['private', ['private', 'private/a.md', 'notes/private/a.md'], ['notes/private.md', 'private-notes/a.md']],
+		['private/', ['private/a.md', 'notes/private/a.md'], ['private', 'notes/private', 'private-notes/a.md']],
+		['/private/', ['private/a.md'], ['private', 'notes/private/a.md']],
+		['attachments/videos/', ['attachments/videos/a.md'], ['notes/attachments/videos/a.md']],
+		['attachments/**/scratch.md', ['attachments/scratch.md', 'attachments/one/two/scratch.md'], ['notes/attachments/scratch.md']],
+		['# comment\r\n  private/  \r\n!private/a.md', ['private/a.md'], ['notes/keep.md']],
+		['./private/', ['notes/private/a.md'], ['notes/Private/a.md']],
+		['*secret.md\n./!secret.md', ['notes/!secret.md'], ['notes/keep.md']],
+		['# comment', ['notes/desktop.ini'], ['backup.tmp/keep.md']],
+	])('filters remote paths with .syncIgnore pattern %s', async (pattern, ignored, kept) => {
+		stateManager.setLastSyncTime(Date.now());
+		mockApp.vault.adapter.read.mockResolvedValue(pattern);
+		mockClient.getDelta.mockResolvedValue({
+			items: [...ignored, ...kept].map((path) => makeRemoteFile(path, { id: path })),
+			deltaLink: 'ignore-pattern-delta-link',
+		});
+
+		await syncEngine.performSync();
+
+		expect(mockFileOps.downloadFile.mock.calls.map(([id]) => id).sort()).toEqual([...kept].sort());
+	});
+
 	it('filters deeply nested .obsidian paths from remote changes', async () => {
 		stateManager.setLastSyncTime(Date.now());
 		// .syncIgnore is empty; .obsidian/** exclusion is built-in
@@ -1960,11 +1986,14 @@ describe('SyncEngine', () => {
 	it('removes ignored local dirty paths based on .syncIgnore', async () => {
 		stateManager.setLastSyncTime(Date.now());
 		mockApp.vault.adapter.read.mockResolvedValue('private/');
-		mockEventManager.getDirtyFiles.mockReturnValue([{ path: 'private/local.md', type: LocalChangeType.MODIFY }]);
+		mockEventManager.getDirtyFiles.mockReturnValue([
+			{ path: 'notes/private', type: LocalChangeType.FOLDER_CREATE },
+			{ path: 'notes/private/local.md', type: LocalChangeType.MODIFY },
+		]);
 
 		await syncEngine.performSync();
 
-		expect(mockEventManager.removeDirtyPaths).toHaveBeenCalledWith(['private/local.md']);
+		expect(mockEventManager.removeDirtyPaths).toHaveBeenCalledWith(['notes/private', 'notes/private/local.md']);
 		expect(mockFileOps.uploadFile).not.toHaveBeenCalled();
 	});
 
