@@ -47,9 +47,22 @@ function isOneOf<T extends string>(value: unknown, options: readonly T[]): value
 	return typeof value === 'string' && options.some((option) => option === value);
 }
 
+// Target settings go through the plugin's change handlers so they can retire
+// old sync state before saving a new target.
+type SyncTargetSetting =
+	| 'accessMode'
+	| 'remotePath'
+	| 'remoteDriveId'
+	| 'remoteItemId'
+	| 'remoteRootName'
+	| 'remoteRootPath'
+	| 'remoteRelativePathInShared'
+	| 'appFolderSubpath'
+	| 'appFolderSubpathConfirmed';
+
 // Forward declaration for the plugin type
 interface OneDrivePlugin extends Plugin {
-	settings: PluginSettings;
+	readonly settings: Omit<PluginSettings, SyncTargetSetting> & Readonly<Pick<PluginSettings, SyncTargetSetting>>;
 	manifest: PluginManifest;
 	saveSettings(): Promise<void>;
 	onAppSettingsSyncChanged(enabled: boolean): Promise<void>;
