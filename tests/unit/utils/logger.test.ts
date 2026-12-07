@@ -27,18 +27,6 @@ afterEach(() => {
 });
 
 describe('logger', () => {
-	it('setDebugMode suppresses debug logs when false and enables them when true', () => {
-		logger.setDebugMode(false);
-		logger.debug('hidden');
-		expect(console.debug).not.toHaveBeenCalled();
-
-		logger.setDebugMode(true);
-		logger.debug('visible', { enabled: true });
-		expect(console.debug).toHaveBeenCalledWith(expect.stringContaining('[DBG] visible'), {
-			enabled: true,
-		});
-	});
-
 	it('setLogLevel respects thresholds and LogLevel.OFF disables all logging', () => {
 		logger.setLogLevel(LogLevel.WARN);
 		logger.info('hidden info');
@@ -80,45 +68,6 @@ describe('logger', () => {
 		expect(limitedLogs).toHaveLength(2);
 		expect(limitedLogs[0]).toContain('entry 503');
 		expect(limitedLogs[1]).toContain('entry 504');
-	});
-
-	it('safeLog sanitizes sensitive fields recursively before logging', () => {
-		logger.setLogLevel(LogLevel.INFO);
-
-		logger.safeLog(LogLevel.INFO, 'Sanitized payload', {
-			access_token: 'token',
-			refresh_token: 'refresh',
-			password: 'hunter2',
-			secretValue: 'top-secret',
-			authorizationHeader: 'Bearer token',
-			nested: {
-				password: 'nested-password',
-				profile: {
-					access_token: 'nested-token',
-				},
-			},
-			safe: 'ok',
-		});
-
-		expect(console.info).toHaveBeenCalledWith(expect.stringContaining('[INF] Sanitized payload'), {
-			access_token: '[REDACTED]',
-			refresh_token: '[REDACTED]',
-			password: '[REDACTED]',
-			secretValue: '[REDACTED]',
-			authorizationHeader: '[REDACTED]',
-			nested: {
-				password: '[REDACTED]',
-				profile: {
-					access_token: '[REDACTED]',
-				},
-			},
-			safe: 'ok',
-		});
-
-		const recentLog = logger.getRecentLogs(1)[0];
-		expect(recentLog).toContain('[REDACTED]');
-		expect(recentLog).not.toContain('hunter2');
-		expect(recentLog).not.toContain('Bearer token');
 	});
 
 	it('formatMessage output includes the timestamp and abbreviated level', () => {

@@ -39,7 +39,8 @@ export const pt = {
 		tooltipLastSynced: 'OneDrive: Última sincronização às {{time}}',
 		tooltipReady: 'OneDrive: Pronto para sincronizar',
 		tooltipSyncing: 'OneDrive: Sincronizando arquivos...',
-		tooltipError: 'OneDrive: Erro de sincronização ocorreu. Verifique o console para detalhes.',
+		tooltipError:
+			'OneDrive: erro de sincronização. Se o registro estiver ativado, consulte a pasta {{folder}} no seu cofre.',
 		tooltipDisconnected: 'OneDrive: Não conectado. Conecte nas configurações.',
 		tooltipDefault: 'OneDrive',
 	},
@@ -64,6 +65,13 @@ export const pt = {
 				'Configurações da conta alteradas. Por favor, reconecte-se ao OneDrive.',
 			accessModeSwitchedToFullAccess:
 				'O modo Pasta do aplicativo não está disponível para contas de trabalho ou escola. O modo de acesso foi alterado para Acesso completo.',
+			deviceCodeRequestFailed: 'Não foi possível solicitar o código do dispositivo: {{message}}',
+			deviceCodeAuthenticationFailed: 'Falha na autenticação: {{message}}',
+			authorizationDeclined: 'O usuário recusou a autorização',
+			deviceCodeExpired: 'O código do dispositivo expirou. Tente novamente.',
+			deviceCodeNetworkErrors:
+				'Ocorreram erros de rede repetidos durante a autenticação. Verifique sua conexão e tente novamente.',
+			deviceCodeCancelled: 'Autenticação cancelada',
 			entra: {
 				conditionalAccessBlocked:
 					'A política da sua organização bloqueia este método de login. Contate seu administrador ou tente outro dispositivo.',
@@ -192,6 +200,7 @@ export const pt = {
 		acceptIncoming: 'Aceitar alteração recebida',
 		acceptBoth: 'Aceitar ambas as alterações',
 		unchangedLines: '... {{count}} linhas inalteradas ...',
+		resolveError: 'Não foi possível concluir a resolução de conflitos.',
 		diffLoadError: 'Não foi possível carregar o diff',
 	},
 	largeDeleteModal: {

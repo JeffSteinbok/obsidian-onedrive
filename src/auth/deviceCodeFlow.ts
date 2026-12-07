@@ -30,6 +30,7 @@
  */
 
 import { requestUrl } from 'obsidian';
+import { t } from '../i18n';
 import { DeviceCodeResponse, TokenResponse, AuthenticationError, OneDriveError } from '../types';
 import {
 	OAuthEndpointSet,
@@ -112,7 +113,9 @@ export class DeviceCodeFlowClient {
 				throw error;
 			}
 			throw new AuthenticationError(
-				`Failed to request device code: ${error instanceof Error ? error.message : 'Unknown error'}`
+				t('notices.auth.deviceCodeRequestFailed', {
+					message: error instanceof Error ? error.message : t('notices.common.unknownError'),
+				})
 			);
 		}
 	}
@@ -210,12 +213,14 @@ export class DeviceCodeFlowClient {
 					logger.debug('Slow down requested, increasing interval');
 					interval += 5; // Add 5 seconds
 				} else if (errorCode === 'authorization_declined' || errorCode === 'access_denied') {
-					throw new AuthenticationError('User declined authorization');
+					throw new AuthenticationError(t('notices.auth.authorizationDeclined'));
 				} else if (errorCode === 'expired_token') {
-					throw new AuthenticationError('Device code expired. Please try again.');
+					throw new AuthenticationError(t('notices.auth.deviceCodeExpired'));
 				} else {
 					throw new AuthenticationError(
-						`Authentication failed: ${errorData?.error_description || errorCode || `HTTP ${response.status}`}`
+						t('notices.auth.deviceCodeAuthenticationFailed', {
+							message: errorData.error_description || errorCode || `HTTP ${response.status}`,
+						})
 					);
 				}
 			} catch (error) {
@@ -227,9 +232,7 @@ export class DeviceCodeFlowClient {
 				consecutiveNetworkErrors++;
 				if (consecutiveNetworkErrors >= maxConsecutiveNetworkErrors) {
 					logger.error('Aborting token polling after repeated network errors:', error);
-					throw new AuthenticationError(
-						'Repeated network errors during authentication. Please check your connection and try again.'
-					);
+					throw new AuthenticationError(t('notices.auth.deviceCodeNetworkErrors'));
 				}
 				logger.warn('Network error during token polling, will retry:', error);
 				if (onPending) onPending();
@@ -240,12 +243,12 @@ export class DeviceCodeFlowClient {
 		}
 
 		this.checkCancellation(signal);
-		throw new AuthenticationError('Device code expired. Please try again.');
+		throw new AuthenticationError(t('notices.auth.deviceCodeExpired'));
 	}
 
 	private checkCancellation(signal: AbortSignal): void {
 		if (signal.aborted) {
-			throw new AuthenticationError('Authentication cancelled');
+			throw new AuthenticationError(t('notices.auth.deviceCodeCancelled'));
 		}
 	}
 

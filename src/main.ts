@@ -75,6 +75,8 @@ function isCommunityPluginsAdapter(adapter: unknown): adapter is CommunityPlugin
 	return ['exists', 'read', 'write'].every((key) => typeof candidate[key] === 'function');
 }
 
+declare const __DEV__: boolean;
+
 /**
  * Main plugin class
  */
@@ -253,13 +255,15 @@ export default class OneDriveSyncPlugin extends Plugin {
 			},
 		});
 
-		this.addCommand({
-			id: 'dev-create-test-conflict',
-			name: t('commands.devCreateTestConflict'),
-			callback: async () => {
-				await this.createTestConflict();
-			},
-		});
+		if (typeof __DEV__ !== 'undefined' && __DEV__) {
+			this.addCommand({
+				id: 'dev-create-test-conflict',
+				name: t('commands.devCreateTestConflict'),
+				callback: async () => {
+					await this.createTestConflict();
+				},
+			});
+		}
 
 		// Register conflict view
 		this.registerView(CONFLICT_VIEW_TYPE, (leaf) => {
@@ -483,7 +487,7 @@ export default class OneDriveSyncPlugin extends Plugin {
 					largeDeleteWarningHandler: (info) => this.handleLargeDeleteWarning(info),
 					onProgress: (msg) => this.setSyncProgress(msg),
 					pluginVersion: this.manifest.version,
-					maxConcurrentOperations: this.getExperimentalSetting('maxConcurrentOperations'),
+					getMaxConcurrentOperations: () => this.getExperimentalSetting('maxConcurrentOperations'),
 					useAtomicMoves: () => this.getExperimentalSetting('useAtomicMoves'),
 					isPullOnlyMode: () => this.getExperimentalSetting('pullOnlyMode'),
 				}
@@ -1514,7 +1518,7 @@ export default class OneDriveSyncPlugin extends Plugin {
 	}
 
 	async resetSyncToken(): Promise<void> {
-		this.syncStateManager.clearDeltaLink();
+		this.syncStateManager.clearState();
 		await this.saveSettings();
 		new Notice(t('notices.sync.reset'));
 	}

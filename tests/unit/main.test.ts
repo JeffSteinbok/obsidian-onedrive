@@ -12,7 +12,6 @@ const mocks = vi.hoisted(() => {
 		warn: vi.fn(),
 		error: vi.fn(),
 		setLogLevel: vi.fn(),
-		setDebugMode: vi.fn(),
 		enableFileLogging: vi.fn(),
 		setVaultLogHook: vi.fn(),
 	};
