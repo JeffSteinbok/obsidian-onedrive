@@ -124,7 +124,6 @@ interface LocalChangesResult {
 	localChanges: LocalChange[];
 	folderChanges: LocalChange[];
 	ignoredCount: number;
-	scannedDeletes: ReadonlySet<string>;
 }
 
 /**
@@ -575,8 +574,7 @@ export class SyncEngine {
 				plannableRemoteChanges,
 				isFirstSync,
 				reenteredFolders,
-				configPathEntering,
-				localScan.scannedDeletes
+				configPathEntering
 			);
 			operations.push(...retries);
 
@@ -882,7 +880,6 @@ export class SyncEngine {
 				localChanges: [],
 				folderChanges: [],
 				ignoredCount: 0,
-				scannedDeletes: new Set(),
 			};
 		}
 
@@ -996,9 +993,6 @@ export class SyncEngine {
 			localChanges,
 			folderChanges,
 			ignoredCount: ignoredLocalPaths.length,
-			scannedDeletes: new Set(configChanges
-				.filter((change) => change.type === LocalChangeType.DELETE)
-				.map((change) => change.path)),
 		};
 	}
 
@@ -1741,8 +1735,7 @@ export class SyncEngine {
 		remoteChanges: OneDriveItem[],
 		isFirstSync: boolean,
 		reenteredFolders: readonly string[],
-		configPathEntering: ((path: string) => boolean) | undefined,
-		scannedDeletes: ReadonlySet<string>
+		configPathEntering: ((path: string) => boolean) | undefined
 	) {
 		const operations: SyncOperation[] = [];
 		const comparisonFailures = new Set<string>();
@@ -1827,15 +1820,6 @@ export class SyncEngine {
 			);
 		}
 
-		// A missing config file inferred by a scan is not an explicit delete
-		// event. If OneDrive has a newer version, restore it locally.
-		localChanges = localChanges.filter(({ path }) => {
-			if (!scannedDeletes.has(path)) return true;
-			const item = remoteByPath.get(path);
-			if (!item?.file || item.deleted) return true;
-			return (item.file.hashes?.quickXorHash || '') === this.stateManager.getFileState(path)?.remoteHash;
-		});
-
 		// Build a set of locally changed paths. On first sync, ignore CREATE
 		// events for paths that already exist remotely; startup indexing can
 		// queue these as "local creates", but treating them as local-wins would
@@ -1866,9 +1850,18 @@ export class SyncEngine {
 			}
 
 			if (change.type === LocalChangeType.DELETE) {
-				// Local delete — delete from remote if it exists there
 				const knownState = this.stateManager.getFileState(change.path);
-				if (knownState?.oneDriveId) {
+				const remoteHash = remoteItem?.file?.hashes?.quickXorHash;
+				if (remoteItem?.file && !remoteItem.deleted &&
+					(!remoteHash || remoteHash !== knownState?.remoteHash || remoteItem.id !== knownState?.oneDriveId)) {
+					// A changed or unverified cloud version takes precedence over the local delete.
+					operations.push({
+						path: change.path,
+						direction: SyncDirection.DOWNLOAD,
+						remoteState: this.itemToFileState(remoteItem),
+						restoreDeletedFile: true,
+					});
+				} else if (knownState?.oneDriveId) {
 					operations.push({
 						path: change.path,
 						direction: SyncDirection.DELETE_REMOTE,
@@ -2501,6 +2494,9 @@ export class SyncEngine {
 
 		// Use adapter API — works for all files including .obsidian/
 		const adapter = this.app.vault.adapter;
+		if (operation.restoreDeletedFile && await adapter.exists(operation.path)) {
+			throw new Error(`Cannot restore ${operation.path}: the local path exists again`);
+		}
 		try {
 			// Mark as our own write so event manager ignores the resulting vault events
 			this.eventManager.markOwnWrites([operation.path]);
@@ -2508,6 +2504,9 @@ export class SyncEngine {
 		} catch {
 			await this.ensureVaultFolders(operation.path);
 			try {
+				if (operation.restoreDeletedFile && await adapter.exists(operation.path)) {
+					throw new Error(`Cannot restore ${operation.path}: the local path exists again`);
+				}
 				await adapter.writeBinary(operation.path, content);
 			} catch (retryError) {
 				// Write failed — remove from ownWritePaths so future edits aren't suppressed

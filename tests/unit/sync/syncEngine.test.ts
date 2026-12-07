@@ -1375,6 +1375,84 @@ describe('SyncEngine', () => {
 		);
 	});
 
+	it.each([
+		{ scenario: 'changed hash', hash: 'new-hash', id: 'remote-id', restores: true },
+		{ scenario: 'missing hash', hash: undefined, id: 'remote-id', restores: true },
+		{ scenario: 'replacement item', hash: 'known-hash', id: 'new-id', restores: true },
+		{ scenario: 'unchanged content', hash: 'known-hash', id: 'remote-id', restores: false },
+	])('handles a local delete when the remote file has $scenario', async ({ hash, id, restores }) => {
+		const path = 'notes/test.md';
+		stateManager.setLastSyncTime(Date.now());
+		stateManager.setFileState(path, {
+			path,
+			localMtime: 50,
+			remoteHash: 'known-hash',
+			size: 10,
+			remoteModifiedTime: 100,
+			oneDriveId: 'remote-id',
+		});
+		mockEventManager.getDirtyFiles.mockReturnValue([{ path, type: LocalChangeType.DELETE }]);
+		mockApp.vault.adapter.exists.mockImplementation(async (candidate: string) => candidate !== path);
+		mockClient.getDelta.mockResolvedValue({
+			items: [makeRemoteFile(path, { id, file: { mimeType: 'text/plain', hashes: { quickXorHash: hash } } })],
+			deltaLink: 'delta-link-2',
+		});
+
+		await syncEngine.performSync();
+
+		expect(mockFileOps.uploadFile).not.toHaveBeenCalled();
+		if (restores) {
+			expect(mockFileOps.deleteFile).not.toHaveBeenCalled();
+			expect(mockFileOps.downloadFile).toHaveBeenCalledExactlyOnceWith(id);
+			expect(mockApp.vault.adapter.writeBinary).toHaveBeenCalledExactlyOnceWith(path, expect.any(ArrayBuffer));
+			expect(stateManager.getFileState(path)).toMatchObject({ oneDriveId: id, remoteHash: hash ?? '' });
+		} else {
+			expect(mockFileOps.deleteFile).toHaveBeenCalledExactlyOnceWith(id);
+			expect(mockFileOps.downloadFile).not.toHaveBeenCalled();
+		}
+	});
+
+	it('keeps the remote edit pending if the deleted file reappears during download', async () => {
+		const path = 'notes/test.md';
+		stateManager.setLastSyncTime(Date.now());
+		stateManager.setDeltaLink('delta-link-1', true);
+		stateManager.setFileState(path, {
+			path,
+			localMtime: 50,
+			remoteHash: 'known-hash',
+			size: 10,
+			remoteModifiedTime: 100,
+			oneDriveId: 'remote-id',
+		});
+		mockEventManager.getDirtyFiles.mockReturnValue([{ path, type: LocalChangeType.DELETE }]);
+		let recreated = false;
+		mockApp.vault.adapter.exists.mockImplementation(async (candidate: string) => candidate !== path || recreated);
+		mockFileOps.downloadFile.mockImplementationOnce(async () => {
+			recreated = true;
+			return new ArrayBuffer(10);
+		});
+		mockClient.getDelta.mockResolvedValue({
+			items: [makeRemoteFile(path, { id: 'remote-id' })],
+			deltaLink: 'delta-link-2',
+		});
+
+		await syncEngine.performSync();
+
+		expect(mockFileOps.deleteFile).not.toHaveBeenCalled();
+		expect(mockApp.vault.adapter.writeBinary).not.toHaveBeenCalled();
+		expect(stateManager.getPendingRemoteItems()).toEqual([
+			expect.objectContaining({ id: 'remote-id', __resolvedVaultPath: path }),
+		]);
+
+		recreated = false;
+		mockClient.getDelta.mockResolvedValue({ items: [], deltaLink: 'delta-link-3' });
+		await syncEngine.performSync();
+
+		expect(mockFileOps.deleteFile).not.toHaveBeenCalled();
+		expect(mockApp.vault.adapter.writeBinary).toHaveBeenCalledExactlyOnceWith(path, expect.any(ArrayBuffer));
+		expect(stateManager.getPendingRemoteItems()).toEqual([]);
+	});
+
 	it('skips downloading same-size files on first sync and stores state only', async () => {
 		mockClient.getDelta.mockResolvedValue({
 			items: [makeRemoteFile('notes/test.md', { id: 'remote-id', size: 100 })],
