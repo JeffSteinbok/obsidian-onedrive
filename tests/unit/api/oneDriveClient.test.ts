@@ -53,6 +53,19 @@ describe('OneDriveClient', () => {
 		client = new OneDriveClient(mockAuthProvider as any, OneDriveAccessMode.APP_FOLDER);
 	});
 
+	function configureSharedDrive(itemId = 'item-456', relativePath = ''): void {
+		client = new OneDriveClient(mockAuthProvider as any, OneDriveAccessMode.FULL_ACCESS);
+		client.setRemoteDrive('drive-123', itemId, 'Shared', relativePath);
+	}
+
+	it.each(['', 'Vaults/MyVault'])('rejects a shared drive with relative path "%s" in App Folder mode', (relativePath) => {
+		expect(() => client.setRemoteDrive('drive-123', 'item-456', 'Shared', relativePath))
+			.toThrow('Shared drives require Full Access mode');
+		expect(client.isSharedDrive()).toBe(false);
+		expect(client.buildEndpoint('')).toBe('/me/drive/special/approot');
+		expect(mockClient.api).not.toHaveBeenCalled();
+	});
+
 	describe('buildEndpoint', () => {
 		it('builds the app folder root endpoint without a suffix', () => {
 			expect(client.buildEndpoint('')).toBe('/me/drive/special/approot');
@@ -99,23 +112,23 @@ describe('OneDriveClient', () => {
 		});
 
 		it('builds the shared drive root endpoint without a suffix', () => {
-			client.setRemoteDrive('drive-123', 'item-456', 'Shared');
+			configureSharedDrive();
 			expect(client.buildEndpoint('')).toBe('/drives/drive-123/items/item-456');
 		});
 
 		it('builds the shared drive root endpoint with a suffix', () => {
-			client.setRemoteDrive('drive-123', 'item-456', 'Shared');
+			configureSharedDrive();
 			expect(client.buildEndpoint('', 'children')).toBe('/drives/drive-123/items/item-456/children');
 		});
 
 		it('builds the shared drive endpoint with a path', () => {
-			client.setRemoteDrive('drive-123', 'item-456', 'Shared');
+			configureSharedDrive();
 			const encoded = encodePathForGraph('folder name/file#.md');
 			expect(client.buildEndpoint('folder name/file#.md')).toBe(`/drives/drive-123/items/item-456:/${encoded}`);
 		});
 
 		it('builds the shared drive endpoint with a path and suffix', () => {
-			client.setRemoteDrive('drive-123', 'item-456', 'Shared');
+			configureSharedDrive();
 			const encoded = encodePathForGraph('folder name/file#.md');
 			expect(client.buildEndpoint('folder name/file#.md', 'content')).toBe(`/drives/drive-123/items/item-456:/${encoded}:/content`);
 		});
@@ -127,26 +140,26 @@ describe('OneDriveClient', () => {
 
 		// Shared drive with relative path (vault deeper in shared folder)
 		it('prepends relativePathInShared for shared drive endpoints', () => {
-			client.setRemoteDrive('drive-123', 'item-456', 'Shared', 'Vaults/MyVault');
+			configureSharedDrive('item-456', 'Vaults/MyVault');
 			const encoded = encodePathForGraph('Vaults/MyVault/notes/test.md');
 			expect(client.buildEndpoint('notes/test.md')).toBe(`/drives/drive-123/items/item-456:/${encoded}`);
 		});
 
 		it('prepends relativePathInShared for shared drive root with suffix', () => {
-			client.setRemoteDrive('drive-123', 'item-456', 'Shared', 'Vaults/MyVault');
+			configureSharedDrive('item-456', 'Vaults/MyVault');
 			const encoded = encodePathForGraph('Vaults/MyVault');
 			expect(client.buildEndpoint('', 'children')).toBe(`/drives/drive-123/items/item-456:/${encoded}:/children`);
 		});
 
 		it('does not prepend relativePathInShared when it is empty', () => {
-			client.setRemoteDrive('drive-123', 'item-456', 'Shared', '');
+			configureSharedDrive();
 			expect(client.buildEndpoint('')).toBe('/drives/drive-123/items/item-456');
 			const encoded = encodePathForGraph('notes/test.md');
 			expect(client.buildEndpoint('notes/test.md')).toBe(`/drives/drive-123/items/item-456:/${encoded}`);
 		});
 
 		it('prepends relativePathInShared with suffix for nested path', () => {
-			client.setRemoteDrive('drive-123', 'item-456', 'Shared', 'Vaults/MyVault');
+			configureSharedDrive('item-456', 'Vaults/MyVault');
 			const encoded = encodePathForGraph('Vaults/MyVault/notes/test.md');
 			expect(client.buildEndpoint('notes/test.md', 'content')).toBe(`/drives/drive-123/items/item-456:/${encoded}:/content`);
 		});
@@ -158,7 +171,7 @@ describe('OneDriveClient', () => {
 		});
 
 		it('builds an item endpoint for a shared drive', () => {
-			client.setRemoteDrive('drive-123', 'root-456', 'Shared');
+			configureSharedDrive('root-456');
 			expect(client.getItemEndpoint('item-123')).toBe('/drives/drive-123/items/item-123');
 		});
 	});
@@ -169,7 +182,7 @@ describe('OneDriveClient', () => {
 		});
 
 		it('reports shared drive mode after configuring a remote drive', () => {
-			client.setRemoteDrive('drive-123', 'item-456', 'Shared');
+			configureSharedDrive();
 			expect(client.isSharedDrive()).toBe(true);
 		});
 	});
@@ -578,7 +591,7 @@ describe('OneDriveClient', () => {
 		});
 
 		it('uses the shared-drive delta endpoint on the first call', async () => {
-			client.setRemoteDrive('drive-123', 'item-456', 'Shared');
+			configureSharedDrive();
 			mockApiGet.mockResolvedValue({ value: [item1], '@odata.deltaLink': 'delta-1' });
 
 			await expect(client.getDelta()).resolves.toEqual({ items: [item1], deltaLink: 'delta-1' });
@@ -621,7 +634,7 @@ describe('OneDriveClient', () => {
 
 		// Shared drive with vault nested inside the shared folder
 		it('scopes shared-drive delta to vault subfolder when relativePathInShared is set', async () => {
-			client.setRemoteDrive('drive-123', 'item-456', 'Shared', 'Vaults/MyVault');
+			configureSharedDrive('item-456', 'Vaults/MyVault');
 			mockApiGet.mockResolvedValue({ value: [item1], '@odata.deltaLink': 'delta-1' });
 
 			await client.getDelta();
@@ -630,7 +643,7 @@ describe('OneDriveClient', () => {
 		});
 
 		it('prepends relativePathInShared to subPath for shared-drive delta', async () => {
-			client.setRemoteDrive('drive-123', 'item-456', 'Shared', 'Vaults/MyVault');
+			configureSharedDrive('item-456', 'Vaults/MyVault');
 			mockApiGet.mockResolvedValue({ value: [item1], '@odata.deltaLink': 'delta-1' });
 
 			await client.getDelta(undefined, '', '.obsidian');
@@ -639,7 +652,7 @@ describe('OneDriveClient', () => {
 		});
 
 		it('uses subPath alone for shared-drive delta when relativePathInShared is empty', async () => {
-			client.setRemoteDrive('drive-123', 'item-456', 'Shared', '');
+			configureSharedDrive();
 			mockApiGet.mockResolvedValue({ value: [item1], '@odata.deltaLink': 'delta-1' });
 
 			await client.getDelta(undefined, '', '.obsidian');
@@ -710,7 +723,7 @@ describe('OneDriveClient', () => {
 		});
 
 		it('uses root delta for shared-drive when both relativePath and subPath are empty', async () => {
-			client.setRemoteDrive('drive-123', 'item-456', 'Shared', '');
+			configureSharedDrive();
 			mockApiGet.mockResolvedValue({ value: [item1], '@odata.deltaLink': 'delta-1' });
 
 			await client.getDelta();
