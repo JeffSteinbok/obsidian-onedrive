@@ -58,7 +58,8 @@ export class ConflictQueue {
 		localMtime: number,
 		remoteMtime: number,
 		remoteOneDriveId: string,
-		remoteHash: string
+		remoteHash: string,
+		remoteETag?: string
 	): Promise<ConflictEntry> {
 		// Deduplicate by path — update existing entry
 		const existing = this.getByPath(path);
@@ -79,6 +80,7 @@ export class ConflictQueue {
 			remoteSize: remoteContent.byteLength,
 			remoteOneDriveId,
 			remoteHash,
+			remoteETag,
 			createdAt: Date.now(),
 			isTextFile: isText,
 		};
@@ -132,11 +134,13 @@ export class ConflictQueue {
 			remoteModifiedTime: new Date(item.lastModifiedDateTime).getTime(),
 			remoteOneDriveId: item.id,
 			remoteHash: item.file?.hashes?.quickXorHash || '',
+			remoteETag: item.eTag,
 		});
 	}
 
 	private matchesIncoming(entry: ConflictEntry, item: PendingRemoteItem): boolean {
 		return entry.remoteOneDriveId === item.id &&
+			entry.remoteETag === item.eTag &&
 			entry.remoteModifiedTime === new Date(item.lastModifiedDateTime).getTime() &&
 			entry.remoteHash === (item.file?.hashes?.quickXorHash || '') &&
 			(item.size === undefined || entry.remoteSize === item.size);
@@ -174,6 +178,21 @@ export class ConflictQueue {
 					break;
 			}
 
+			if (resolution !== ConflictResolution.ACCEPT_INCOMING) {
+				// The user authorized replacing the reviewed remote version. Keep the
+				// previous local baseline so the winning edit still needs an upload.
+				const previous = this.stateManager.getFileState(entry.path);
+				this.stateManager.setFileState(entry.path, {
+					path: entry.path,
+					localMtime: previous?.localMtime ?? 0,
+					size: previous?.size ?? entry.localSize,
+					localContentHash: previous?.localContentHash,
+					remoteHash: entry.remoteHash,
+					remoteModifiedTime: entry.remoteModifiedTime,
+					oneDriveId: entry.remoteOneDriveId,
+					remoteETag: entry.remoteETag,
+				});
+			}
 			await this.removeEntry(id);
 			// Consume only the remote version covered by the user's decision.
 			this.stateManager.setPendingRemoteItems(this.stateManager.getPendingRemoteItems().filter(
@@ -254,6 +273,7 @@ export class ConflictQueue {
 			size: content.byteLength,
 			remoteModifiedTime: entry.remoteModifiedTime,
 			oneDriveId: entry.remoteOneDriveId,
+			remoteETag: entry.remoteETag,
 		});
 
 		logger.debug(`Accepted incoming for ${entry.path} — wrote remote content`);

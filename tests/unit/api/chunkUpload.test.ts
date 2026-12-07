@@ -103,6 +103,7 @@ describe('Chunk Upload', () => {
 	describe('ChunkUploader', () => {
 		let mockClient: {
 			buildEndpoint: ReturnType<typeof vi.fn>;
+			getItemEndpoint: ReturnType<typeof vi.fn>;
 			getAccessToken: ReturnType<typeof vi.fn>;
 			getClient: ReturnType<typeof vi.fn>;
 		};
@@ -112,6 +113,7 @@ describe('Chunk Upload', () => {
 			vi.clearAllMocks();
 			mockClient = {
 				buildEndpoint: vi.fn().mockReturnValue('/me/drive/root:/test.txt:/content'),
+				getItemEndpoint: vi.fn().mockReturnValue('/drives/shared/items/remote-id'),
 				getAccessToken: vi.fn().mockResolvedValue('mock-token'),
 				getClient: vi.fn().mockReturnValue({
 					api: vi.fn().mockReturnValue({
@@ -135,6 +137,59 @@ describe('Chunk Upload', () => {
 
 				expect(result).toEqual({ id: 'file-123', name: 'test.txt' });
 				expect(mockClient.buildEndpoint).toHaveBeenCalledWith('test.txt', 'content');
+			});
+
+			it('sends the expected eTag on a small upload and preserves a 412', async () => {
+				vi.mocked(requestUrl).mockResolvedValue({ status: 412, json: {} } as never);
+
+				await expect(uploader.uploadFile('test.txt', new ArrayBuffer(10), undefined, '"v1"', 'remote-id'))
+					.rejects.toMatchObject({ statusCode: 412 });
+
+				expect(requestUrl).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+					method: 'PUT',
+					url: expect.stringContaining('/drives/shared/items/remote-id/content'),
+					headers: expect.objectContaining({ 'If-Match': '"v1"' }),
+				}));
+			});
+
+			it('requests create-only behavior for a small upload without a known version', async () => {
+				vi.mocked(requestUrl).mockResolvedValue({ status: 201, json: { id: 'new' } } as never);
+
+				await uploader.uploadFile('test.txt', new ArrayBuffer(10), undefined, null);
+
+				expect(requestUrl).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+					url: expect.stringContaining('?@microsoft.graph.conflictBehavior=fail'),
+					headers: expect.objectContaining({ 'If-None-Match': '*' }),
+				}));
+			});
+
+			it.each([
+				{ etag: '"v1"', header: 'If-Match', value: '"v1"', behavior: 'replace' },
+				{ etag: null, header: 'If-None-Match', value: '*', behavior: 'fail' },
+			])('applies $header before starting a chunked upload', async ({ etag, header, value, behavior }) => {
+				const request = {
+					header: vi.fn(),
+					post: vi.fn().mockRejectedValue({ statusCode: 412 }),
+				};
+				const api = vi.fn().mockReturnValue(request);
+				mockClient.getClient.mockReturnValue({ api });
+
+				await expect(uploader.uploadFile(
+					'test.txt', new ArrayBuffer(SYNC_CONFIG.SMALL_FILE_THRESHOLD), undefined, etag, etag ? 'remote-id' : undefined
+				))
+					.rejects.toMatchObject({ statusCode: 412 });
+
+				if (etag) {
+					expect(mockClient.getItemEndpoint).toHaveBeenCalledWith('remote-id');
+					expect(api).toHaveBeenCalledExactlyOnceWith('/drives/shared/items/remote-id/createUploadSession');
+				} else {
+					expect(mockClient.buildEndpoint).toHaveBeenCalledWith('test.txt', 'createUploadSession');
+				}
+				expect(request.header).toHaveBeenCalledExactlyOnceWith(header, value);
+				expect(request.post).toHaveBeenCalledExactlyOnceWith({
+					item: { '@microsoft.graph.conflictBehavior': behavior },
+				});
+				expect(requestUrl).not.toHaveBeenCalled();
 			});
 
 			it('should throw OneDriveError on upload failure', async () => {
@@ -366,6 +421,18 @@ describe('Chunk Upload', () => {
 				await expect(uploader.uploadFile('large.bin', largeContent)).rejects.toThrow(
 					OneDriveError
 				);
+			});
+
+			it.each([409, 412])('aborts a chunked upload after a chunk returns %s', async (statusCode) => {
+				vi.mocked(requestUrl).mockResolvedValue({ status: statusCode, json: {} } as never);
+
+				await expect(uploader.uploadFile('test.txt', new ArrayBuffer(SYNC_CONFIG.SMALL_FILE_THRESHOLD)))
+					.rejects.toMatchObject({ statusCode });
+
+				expect(requestUrl).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+					url: 'https://upload.example.com',
+					method: 'PUT',
+				}));
 			});
 
 			it('resumes a chunked upload via nextExpectedRanges after a chunk fails', async () => {
