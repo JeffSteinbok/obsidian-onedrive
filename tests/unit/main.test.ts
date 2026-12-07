@@ -1,3 +1,6 @@
+import type { SyncEngine } from '../../src/sync/syncEngine';
+import type { LargeDeleteDecision, LargeDeleteWarningInfo, ReconcileOperation } from '../../src/types';
+
 const mocks = vi.hoisted(() => {
 	const logger = {
 		debug: vi.fn(),
@@ -48,7 +51,7 @@ const mocks = vi.hoisted(() => {
 		getLastSyncTime: vi.fn().mockReturnValue(0),
 		clearState: vi.fn(),
 		getDeltaLink: vi.fn(),
-		getPendingReconcileOperations: vi.fn().mockReturnValue([]),
+		getPendingReconcileOperations: vi.fn<() => readonly ReconcileOperation[]>().mockReturnValue([]),
 		isFirstSync: vi.fn().mockReturnValue(true),
 	};
 
@@ -84,6 +87,8 @@ const mocks = vi.hoisted(() => {
 		setConflictCount: vi.fn(),
 	};
 
+	const largeDeleteModal = { open: vi.fn() };
+
 	const deviceCodeModal = {
 		open: vi.fn(),
 	};
@@ -115,7 +120,7 @@ const mocks = vi.hoisted(() => {
 		FileOperations: vi.fn().mockImplementation(function () {
 			return {};
 		}),
-		SyncEngine: vi.fn().mockImplementation(function () {
+		SyncEngine: vi.fn(function (..._args: ConstructorParameters<typeof SyncEngine>) {
 			return syncEngine;
 		}),
 		SyncStateManager: vi.fn().mockImplementation(function () {
@@ -135,6 +140,12 @@ const mocks = vi.hoisted(() => {
 		}),
 		StatusBarManager: vi.fn().mockImplementation(function () {
 			return statusBarManager;
+		}),
+		largeDeleteModal,
+		LargeDeleteWarningModal: vi.fn(function (
+			_app: unknown, _info: LargeDeleteWarningInfo, _decide: (decision: LargeDeleteDecision) => void
+		) {
+			return largeDeleteModal;
 		}),
 		DeviceCodeModal: vi.fn().mockImplementation(function () {
 			return deviceCodeModal;
@@ -206,9 +217,13 @@ vi.mock('../../src/ui/authModal', () => ({
 	DeviceCodeModal: mocks.DeviceCodeModal,
 }));
 
+vi.mock('../../src/ui/modals', () => ({
+	LargeDeleteWarningModal: mocks.LargeDeleteWarningModal,
+}));
+
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import OneDriveSyncPlugin from '../../src/main';
-import { DEFAULT_SETTINGS, OneDriveAccessMode } from '../../src/types';
+import { DEFAULT_SETTINGS, OneDriveAccessMode, SyncDirection } from '../../src/types';
 
 const createApp = () => ({
 	vault: {
@@ -588,6 +603,83 @@ describe('OneDriveSyncPlugin', () => {
 			expect(mocks.syncStateManager.clearState).toHaveBeenCalledOnce();
 			expect(plugin.settings.appFolderSubpath).toBe('NewVault');
 		});
+
+		it.each(['reconcileFromCloud', 'reconcileToCloud'] as const)(
+			'%s persists completed state and skips writes on cancellation',
+			async (reconcile) => {
+				await loadConnected();
+				const save = vi.spyOn(plugin, 'saveSettings');
+				mocks.syncEngine[reconcile].mockResolvedValueOnce('cancelled').mockResolvedValueOnce('completed');
+
+				await plugin[reconcile]();
+				expect(save).not.toHaveBeenCalled();
+				expect(plugin.getSyncStatusInfo().status).toBe('idle');
+
+				await plugin[reconcile]();
+				expect(save).toHaveBeenCalledOnce();
+				expect(plugin.getSyncStatusInfo().status).toBe('idle');
+			}
+		);
+
+		it.each([
+			['reconcileFromCloud', SyncDirection.DOWNLOAD],
+			['reconcileToCloud', SyncDirection.UPLOAD],
+		] as const)('%s saves newly queued retries before propagating a failure', async (reconcile, direction) => {
+			await loadConnected();
+			const save = vi.spyOn(plugin, 'saveSettings');
+			const failure = new Error('one reconcile operation failed');
+			mocks.syncStateManager.getPendingReconcileOperations
+				.mockReturnValueOnce([])
+				.mockReturnValueOnce([{ path: 'pending.md', direction }]);
+			mocks.syncEngine[reconcile].mockRejectedValueOnce(failure);
+
+			await expect(plugin[reconcile]()).rejects.toBe(failure);
+			expect(save).toHaveBeenCalledOnce();
+			expect(plugin.getSyncStatusInfo().status).toBe('error');
+
+			await plugin.triggerManualSync();
+			expect(mocks.eventManager.triggerManualSync).toHaveBeenCalledOnce();
+		});
+
+		it.each(['proceed', 'cancel', 'disable'] as const)(
+			'returns the large-delete decision %s to the sync engine',
+			async (decision) => {
+				await loadConnected();
+				const disablePlugin = vi.fn();
+				Object.assign(plugin.app, { plugins: { disablePlugin } });
+				const schedule = vi.spyOn(window, 'setTimeout').mockReturnValue(42);
+				try {
+					const handler = mocks.SyncEngine.mock.calls[0][7]?.largeDeleteWarningHandler;
+					const info = {
+						localDeleteCount: 25,
+						remoteDeleteCount: 0,
+						threshold: 10,
+						sampleLocalDeletes: ['note.md'],
+						sampleRemoteDeletes: [],
+					};
+					if (!handler) throw new Error('Expected a large-delete warning handler');
+					const result = handler(info);
+					expect(mocks.largeDeleteModal.open).toHaveBeenCalledOnce();
+					expect(mocks.LargeDeleteWarningModal).toHaveBeenCalledWith(plugin.app, info, expect.any(Function));
+
+					const decide = mocks.LargeDeleteWarningModal.mock.calls[0][2];
+					decide(decision);
+					await expect(result).resolves.toBe(decision);
+					expect(disablePlugin).not.toHaveBeenCalled();
+					if (decision === 'disable') {
+						expect(schedule).toHaveBeenCalledExactlyOnceWith(expect.any(Function), 0);
+						const [disable] = schedule.mock.calls[0];
+						if (typeof disable !== 'function') throw new Error('Expected a scheduled function');
+						disable();
+						expect(disablePlugin).toHaveBeenCalledExactlyOnceWith(plugin.manifest.id);
+					} else {
+						expect(schedule).not.toHaveBeenCalled();
+					}
+				} finally {
+					schedule.mockRestore();
+				}
+			}
+		);
 
 		it('clears startup sync and detaches the vault log hook on unload', async () => {
 			const setTimeout = vi.spyOn(window, 'setTimeout').mockReturnValue(42);

@@ -187,6 +187,66 @@ describe('DeviceCodeFlowClient', () => {
 		);
 	});
 
+	it('honors slow_down before polling again', async () => {
+		const tokens = { access_token: 'at', expires_in: 3600 };
+		mockRequestUrl
+			.mockResolvedValueOnce(jsonResponse(400, { error: 'slow_down' }))
+			.mockResolvedValueOnce(jsonResponse(200, tokens));
+		const schedule = vi.spyOn(window, 'setTimeout').mockReturnValue(42);
+		try {
+			const poll = new DeviceCodeFlowClient().pollForToken('dc', 2, 60);
+			await Promise.resolve();
+
+			expect(mockRequestUrl).toHaveBeenCalledOnce();
+			expect(schedule).toHaveBeenCalledExactlyOnceWith(expect.any(Function), 7000);
+			const [nextPoll] = schedule.mock.calls[0];
+			if (typeof nextPoll !== 'function') throw new Error('Expected a scheduled poll');
+			nextPoll();
+			await expect(poll).resolves.toEqual(tokens);
+			expect(mockRequestUrl).toHaveBeenCalledTimes(2);
+		} finally {
+			schedule.mockRestore();
+		}
+	});
+
+	it('stops polling after five consecutive network failures', async () => {
+		mockRequestUrl.mockRejectedValue(new Error('offline'));
+		const onPending = vi.fn();
+
+		await expect(new DeviceCodeFlowClient().pollForToken('dc', 0, 60, onPending))
+			.rejects.toThrow('Repeated network errors');
+		expect(mockRequestUrl).toHaveBeenCalledTimes(5);
+		expect(onPending).toHaveBeenCalledTimes(4);
+	});
+
+	it('stops polling after the device code has expired', async () => {
+		await expect(new DeviceCodeFlowClient().pollForToken('dc', 5, 0))
+			.rejects.toThrow('Device code expired');
+		expect(mockRequestUrl).not.toHaveBeenCalled();
+	});
+
+	it('preserves OAuth error metadata from a rejected refresh', async () => {
+		mockRequestUrl.mockResolvedValue(jsonResponse(400, {
+			error: 'invalid_grant',
+			error_description: 'Refresh token revoked',
+		}));
+
+		await expect(new DeviceCodeFlowClient().refreshToken('old-rt')).rejects.toMatchObject({
+			code: 'invalid_grant',
+			statusCode: 400,
+			message: 'Refresh token revoked',
+		});
+	});
+
+	it('reports a transport failure during refresh', async () => {
+		mockRequestUrl.mockRejectedValue(new Error('connection lost'));
+
+		await expect(new DeviceCodeFlowClient().refreshToken('old-rt')).rejects.toMatchObject({
+			name: 'AuthenticationError',
+			message: 'Failed to refresh token: connection lost',
+		});
+	});
+
 	it('maps an Entra rejection from the device code request itself', async () => {
 		const endpoints = resolveOAuthEndpoints('tenant', 'tenant-id');
 		mockRequestUrl.mockResolvedValue(
