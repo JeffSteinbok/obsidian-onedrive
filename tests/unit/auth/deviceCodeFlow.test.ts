@@ -1,8 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { getLanguage } from 'obsidian';
 import { mockRequestUrl } from '../../setup';
 import { DeviceCodeFlowClient } from '../../../src/auth/deviceCodeFlow';
 import { resolveOAuthEndpoints } from '../../../src/constants';
 import { AuthenticationError } from '../../../src/types';
+
+vi.mock('obsidian', async (importOriginal) => ({
+	...(await importOriginal<typeof import('obsidian')>()),
+	getLanguage: vi.fn(),
+}));
 
 const jsonResponse = (status: number, json: unknown) => ({
 	status,
@@ -13,6 +19,7 @@ const jsonResponse = (status: number, json: unknown) => ({
 describe('DeviceCodeFlowClient', () => {
 	beforeEach(() => {
 		mockRequestUrl.mockReset();
+		vi.mocked(getLanguage).mockReturnValue('en');
 	});
 
 	it('requests a device code from the injected endpoint using the injected scopes and client ID', async () => {
@@ -244,6 +251,24 @@ describe('DeviceCodeFlowClient', () => {
 		);
 		expect(mockRequestUrl).toHaveBeenCalledTimes(5);
 		expect(onPending).toHaveBeenCalledTimes(4);
+	});
+
+	it('localizes rejected authorization in the active locale', async () => {
+		vi.mocked(getLanguage).mockReturnValue('fr');
+		mockRequestUrl.mockResolvedValue(jsonResponse(400, { error: 'access_denied' }));
+
+		await expect(new DeviceCodeFlowClient().pollForToken('dc', 5, 60)).rejects.toThrow(
+			'L’autorisation a été refusée'
+		);
+	});
+
+	it('includes the transport detail in the localized device code request error', async () => {
+		vi.mocked(getLanguage).mockReturnValue('es');
+		mockRequestUrl.mockRejectedValue(new Error('connection lost'));
+
+		await expect(new DeviceCodeFlowClient().requestDeviceCode()).rejects.toThrow(
+			'No se pudo solicitar el código de dispositivo: connection lost'
+		);
 	});
 
 	it('stops polling after the device code has expired', async () => {

@@ -4595,7 +4595,11 @@ describe('SyncEngine pull-only mode', () => {
 		};
 	});
 
-	function makeEngine(isPullOnlyMode: () => boolean, useAtomicMoves: () => boolean = () => true) {
+	function makeEngine(
+		isPullOnlyMode: () => boolean,
+		useAtomicMoves: () => boolean = () => true,
+		getMaxConcurrentOperations: () => number = () => 4
+	) {
 		return new SyncEngine(
 			mockApp as any,
 			mockFileOps,
@@ -4609,12 +4613,50 @@ describe('SyncEngine pull-only mode', () => {
 				shouldSyncPath: (p) => shouldSyncVaultPath(p, false, false, '.obsidian'),
 				getLargeDeleteThreshold: () => 0,
 				pluginVersion: 'test',
-				getMaxConcurrentOperations: () => 4,
+				getMaxConcurrentOperations,
 				useAtomicMoves,
 				isPullOnlyMode,
 			}
 		);
 	}
+
+	it('uses the current concurrency limit for each batch on the same engine', async () => {
+		stateManager.setLastSyncTime(Date.now());
+		mockApp.vault.adapter.exists.mockResolvedValue(false);
+		let maxConcurrentOperations = 1;
+		const engine = makeEngine(
+			() => false,
+			undefined,
+			() => maxConcurrentOperations
+		);
+
+		for (const batch of ['first', 'second']) {
+			mockClient.getDelta.mockResolvedValue({
+				items: [makeRemoteFile(`${batch}-a.md`), makeRemoteFile(`${batch}-b.md`)],
+				deltaLink: `${batch}-delta-link`,
+			});
+			let releaseDownloads!: () => void;
+			const downloadsBlocked = new Promise<void>((resolve) => {
+				releaseDownloads = resolve;
+			});
+			mockFileOps.downloadFile.mockClear().mockImplementation(async () => {
+				await downloadsBlocked;
+				return new ArrayBuffer(10);
+			});
+
+			const sync = engine.performSync();
+			try {
+				await vi.waitFor(() =>
+					expect(mockFileOps.downloadFile).toHaveBeenCalledTimes(maxConcurrentOperations)
+				);
+			} finally {
+				releaseDownloads();
+				await sync;
+			}
+			expect(mockFileOps.downloadFile).toHaveBeenCalledTimes(2);
+			maxConcurrentOperations = 2;
+		}
+	});
 
 	it('skips local changes when pull-only mode is enabled', async () => {
 		stateManager.setLastSyncTime(Date.now());

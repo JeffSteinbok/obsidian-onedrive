@@ -419,6 +419,21 @@ describe('OneDriveSyncPlugin', () => {
 		expect(plugin.settings.customClientId).toBeUndefined();
 	});
 
+	it.each([undefined, false, true])(
+		'registers the test-conflict command only in development (__DEV__ = %s)',
+		async (dev) => {
+			vi.stubGlobal('__DEV__', dev);
+			try {
+				await plugin.onload();
+
+				const commandIds = vi.mocked(plugin.addCommand).mock.calls.map(([command]) => command.id);
+				expect(commandIds.includes('dev-create-test-conflict')).toBe(dev === true);
+			} finally {
+				vi.unstubAllGlobals();
+			}
+		}
+	);
+
 	it('registers force-full-sync as a state rebuild and starts a manual sync', async () => {
 		const triggerManualSync = vi.spyOn(plugin, 'triggerManualSync').mockResolvedValue(undefined);
 		await plugin.onload();
