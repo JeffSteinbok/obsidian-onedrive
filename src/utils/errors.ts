@@ -159,7 +159,7 @@ export function parseHttpError(
 }
 
 /**
- * Add operation context while keeping the metadata used by retry and sync.
+ * Add operation context while keeping the fields and error types used by retry and sync.
  */
 export function wrapOneDriveError(context: string, error: unknown): OneDriveError {
 	const details = error && typeof error === 'object' ? error as Record<string, unknown> : {};
@@ -171,6 +171,9 @@ export function wrapOneDriveError(context: string, error: unknown): OneDriveErro
 	}
 	if (error instanceof AuthenticationError) {
 		return new AuthenticationError(message, code);
+	}
+	if (error instanceof RequestTransportError) {
+		return new RequestTransportError(message, code, undefined, retryAfter);
 	}
 	return new OneDriveError(message, code, extractStatusCode(error), retryAfter);
 }
