@@ -410,6 +410,11 @@ export default class OneDriveSyncPlugin extends Plugin {
 			const eventManager = new EventManager(
 				this.app,
 				async () => {
+					// Only the current manager can dispatch sync against the current engine.
+					if (this.eventManager !== eventManager) {
+						logger.debug('Ignoring sync request from a retired event manager');
+						return;
+					}
 					await this.performSync();
 				},
 				this.syncStateManager,
