@@ -459,11 +459,15 @@ export class OneDriveClient {
 	/**
 	 * Delete an item
 	 */
-	async deleteItem(itemId: string): Promise<void> {
+	async deleteItem(itemId: string, ifMatch?: string): Promise<void> {
 		logger.debug('Deleting item:', itemId);
 
 		try {
-			await retryWithBackoff(() => this.client.api(this.getItemEndpoint(itemId)).delete());
+			await retryWithBackoff(() => {
+				const request = this.client.api(this.getItemEndpoint(itemId));
+				if (ifMatch) request.header('If-Match', ifMatch);
+				return request.delete();
+			});
 			logger.debug('Item deleted successfully');
 		} catch (error) {
 			// 404 means the item is already gone — that's the outcome we wanted
@@ -471,7 +475,9 @@ export class OneDriveClient {
 				logger.debug(`Item ${itemId} already deleted (404) — treating as success`);
 				return;
 			}
-			logger.error(`Failed to delete item ${itemId}:`, error);
+			if (!ifMatch || extractStatusCode(error) !== 412) {
+				logger.error(`Failed to delete item ${itemId}:`, error);
+			}
 			throw wrapOneDriveError('Failed to delete item', error);
 		}
 	}

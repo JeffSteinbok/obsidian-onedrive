@@ -71,9 +71,9 @@ export class FileOperations {
 	/**
 	 * Delete a file from OneDrive
 	 */
-	async deleteFile(itemId: string): Promise<void> {
+	async deleteFile(itemId: string, ifMatch?: string): Promise<void> {
 		logger.debug('Deleting file:', itemId);
-		await this.client.deleteItem(itemId);
+		await this.client.deleteItem(itemId, ifMatch);
 	}
 
 	/**

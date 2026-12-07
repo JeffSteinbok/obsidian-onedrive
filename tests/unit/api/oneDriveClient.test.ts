@@ -6,6 +6,7 @@ const { mockApiGet, mockApiPost, mockApiDelete, mockApiBuilder, mockClient } = v
 	const mockApiPost = vi.fn();
 	const mockApiDelete = vi.fn();
 	const mockApiBuilder = {
+		header: vi.fn().mockReturnThis(),
 		get: mockApiGet,
 		post: mockApiPost,
 		delete: mockApiDelete,
@@ -350,6 +351,14 @@ describe('OneDriveClient', () => {
 			await expect(client.deleteItem('item-123')).resolves.toBeUndefined();
 			expect(mockClient.api).toHaveBeenCalledWith('/me/drive/items/item-123');
 			expect(mockApiDelete).toHaveBeenCalled();
+		});
+
+		it('sends the supplied version as If-Match and surfaces a precondition failure', async () => {
+			mockApiDelete.mockRejectedValueOnce(Object.assign(new Error('version changed'), { statusCode: 412 }));
+
+			await expect(client.deleteItem('item-123', '"item-123,1"')).rejects.toMatchObject({ statusCode: 412 });
+			expect(mockApiBuilder.header).toHaveBeenCalledExactlyOnceWith('If-Match', '"item-123,1"');
+			expect(mockApiDelete).toHaveBeenCalledTimes(1);
 		});
 
 		it('throws OneDriveError when deletion fails', async () => {
