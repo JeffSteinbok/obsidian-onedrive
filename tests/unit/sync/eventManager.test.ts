@@ -599,6 +599,20 @@ describe('EventManager', () => {
 			expect(onSyncTriggered).not.toHaveBeenCalled();
 		});
 
+		it('cancels a pending auto-sync when disabled and keeps the dirty file', async () => {
+			eventManager.startListening();
+			eventManager.setFileChangeSyncDelay(1000);
+			eventCallbacks.modify(makeTFile('test.md', 100));
+
+			eventManager.setSyncOnFileChange(false);
+			await vi.advanceTimersByTimeAsync(1000);
+
+			expect(onSyncTriggered).not.toHaveBeenCalled();
+			expect(eventManager.getDirtyFiles()).toEqual([
+				{ path: 'test.md', type: LocalChangeType.MODIFY },
+			]);
+		});
+
 		it('schedules sync after re-enabling syncOnFileChange', async () => {
 			eventManager.startListening();
 			eventManager.setSyncOnFileChange(false);
@@ -742,6 +756,25 @@ describe('EventManager', () => {
 				expect(onSyncTriggered).not.toHaveBeenCalled();
 
 				await vi.advanceTimersByTimeAsync(200);
+				expect(onSyncTriggered).toHaveBeenCalledTimes(1);
+			});
+
+			it.each([2000, 8000])('applies a new delay of %i ms to an already pending sync', async (delay) => {
+				eventManager.startListening();
+				eventManager.setFileChangeSyncDelay(5000);
+				eventCallbacks.modify(makeTFile('test.md', 100));
+				await vi.advanceTimersByTimeAsync(1000);
+
+				eventManager.setFileChangeSyncDelay(delay);
+				await vi.advanceTimersByTimeAsync(delay - 1001);
+				expect(onSyncTriggered).not.toHaveBeenCalled();
+
+				eventManager.setFileChangeSyncDelay(delay); // An unrelated save reapplies the same value.
+				await vi.advanceTimersByTimeAsync(1);
+				expect(onSyncTriggered).toHaveBeenCalledTimes(1);
+
+				eventManager.setFileChangeSyncDelay(1000);
+				await vi.advanceTimersByTimeAsync(10000);
 				expect(onSyncTriggered).toHaveBeenCalledTimes(1);
 			});
 

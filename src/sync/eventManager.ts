@@ -19,7 +19,7 @@ import { timerApi } from '../utils/timerApi';
  */
 export class EventManager {
 	private eventRefs: EventRef[] = [];
-	private throttleTimer?: number;
+	private pendingFileChangeSync?: { timer: number; startedAt: number };
 	private syncTimer?: number;
 	private isSyncing = false;
 	// Set when a vault change arrives while a sync is running, so a follow-up
@@ -130,6 +130,10 @@ export class EventManager {
 	 */
 	setSyncOnFileChange(enabled: boolean): void {
 		this.syncOnFileChange = enabled;
+		if (!enabled) {
+			this.cancelPendingFileChangeSync();
+			this.syncRequestedDuringSync = false;
+		}
 	}
 
 	/**
@@ -138,7 +142,11 @@ export class EventManager {
 	 * into one sync once the user pauses for this long.
 	 */
 	setFileChangeSyncDelay(delayMs: number): void {
+		if (delayMs === this.fileChangeSyncDelayMs) return;
 		this.fileChangeSyncDelayMs = delayMs;
+		if (this.pendingFileChangeSync) {
+			this.armFileChangeSync(this.pendingFileChangeSync.startedAt);
+		}
 	}
 
 	/**
@@ -341,13 +349,24 @@ export class EventManager {
 			return;
 		}
 
-		if (this.throttleTimer !== undefined) {
-			timerApi.clearTimeout(this.throttleTimer);
-		}
+		this.armFileChangeSync(Date.now());
+	}
 
-		this.throttleTimer = timerApi.setTimeout(() => {
+	private armFileChangeSync(startedAt: number): void {
+		this.cancelPendingFileChangeSync();
+		const remainingMs = Math.max(0, this.fileChangeSyncDelayMs - (Date.now() - startedAt));
+		const timer = timerApi.setTimeout(() => {
+			this.pendingFileChangeSync = undefined;
 			void this.executeSync();
-		}, this.fileChangeSyncDelayMs);
+		}, remainingMs);
+		this.pendingFileChangeSync = { timer, startedAt };
+	}
+
+	private cancelPendingFileChangeSync(): void {
+		if (this.pendingFileChangeSync) {
+			timerApi.clearTimeout(this.pendingFileChangeSync.timer);
+			this.pendingFileChangeSync = undefined;
+		}
 	}
 
 	/**
@@ -389,10 +408,7 @@ export class EventManager {
 
 		this.stopPeriodicSync();
 
-		if (this.throttleTimer !== undefined) {
-			timerApi.clearTimeout(this.throttleTimer);
-			this.throttleTimer = undefined;
-		}
+		this.cancelPendingFileChangeSync();
 
 		this.eventRefs.forEach((ref) => {
 			this.app.vault.offref(ref);

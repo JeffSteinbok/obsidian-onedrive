@@ -1557,7 +1557,8 @@ export default class OneDriveSyncPlugin extends Plugin {
 			this.conflictResolver.setStrategy(this.settings.conflictResolution);
 		}
 
-		// Apply sync timing settings to the event manager
+		// Apply live scheduling settings, including changes to timers already queued.
+		// startupSyncDelay is read separately when scheduling the one-shot startup sync.
 		if (this.eventManager) {
 			this.eventManager.setSyncOnFileChange(this.settings.syncOnFileChange ?? true);
 			this.eventManager.setFileChangeSyncDelay(this.getFileChangeSyncDelayMs());
