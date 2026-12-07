@@ -4,14 +4,14 @@ This document describes the sync engine test suites and the scenarios they cover
 
 ## Test Files
 
-| File | Tests | Description |
-|---|---|---|
-| `sync/syncEngine.test.ts` | 27 | Core sync operations — uploads, downloads, deletes, conflicts, delta handling |
-| `sync/syncEngine.deletion.test.ts` | 16 | Deletion permutations — local→remote, remote→local, folder cleanup, reconcile |
-| `sync/eventManager.test.ts` | 37 | Event detection — TFile events, TFolder events, raw config events, debouncing, scheduling |
-| `sync/syncState.test.ts` | 3 | State manager — file state cleanup, folder reverse lookups |
-| `sync/conflictQueue.test.ts` | 11 | Conflict queue — add, resolve, persistence |
-| `api/chunkUpload.test.ts` | 9 | Chunked upload — size alignment, constraints |
+| File | Description |
+|---|---|
+| `sync/syncEngine.test.ts` | Core sync operations — uploads, downloads, deletes, conflicts, delta handling |
+| `sync/syncEngine.deletion.test.ts` | Deletion permutations — local→remote, remote→local, folder cleanup, reconcile |
+| `sync/eventManager.test.ts` | Event detection — TFile events, TFolder events, raw config events, debouncing, scheduling |
+| `sync/syncState.test.ts` | State manager — file state cleanup, folder reverse lookups |
+| `sync/conflictQueue.test.ts` | Conflict queue — add, resolve, persistence |
+| `api/chunkUpload.test.ts` | Chunked upload — size alignment, constraints |
 
 ## Sync Engine — Core (`syncEngine.test.ts`)
 

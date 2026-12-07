@@ -1,6 +1,6 @@
 /**
  * OneDrive Sync Plugin for Obsidian
- * Syncs vault with OneDrive Personal/Consumer accounts using Device Code Flow
+ * Syncs vaults with personal, work, and school OneDrive accounts using Device Code Flow
  */
 
 import { Platform, Plugin, Notice, TFile } from 'obsidian';

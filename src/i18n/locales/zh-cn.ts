@@ -5,7 +5,7 @@ export const zhCn = {
 		syncNow: '立即同步',
 		connect: '连接 OneDrive',
 		disconnect: '断开 OneDrive 连接',
-		forceFullSync: '强制完整同步（重新下载全部内容）',
+		forceFullSync: '强制完整同步（重建同步状态）',
 		reconcileFromCloud: '从云端校准（以云端为准恢复）',
 		reconcileToCloud: '强制上传本地到云端（覆盖 OneDrive 中的全部内容）',
 		showConflicts: '显示同步冲突',

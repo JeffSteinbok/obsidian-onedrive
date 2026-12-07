@@ -3,7 +3,7 @@
 	"name": "OneDrive Sync",
 	"version": "2.2.0-beta.0",
 	"minAppVersion": "1.12.0",
-	"description": "Sync your vault with OneDrive Personal/Consumer.",
+	"description": "Sync your vault with OneDrive using a personal, work, or school account.",
 	"author": "Jeff Steinbok",
 	"authorUrl": "https://github.com/jeffsteinbok",
 	"isDesktopOnly": false

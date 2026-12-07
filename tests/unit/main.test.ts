@@ -395,6 +395,22 @@ describe('OneDriveSyncPlugin', () => {
 		expect(plugin.settings.customClientId).toBeUndefined();
 	});
 
+	it('registers force-full-sync as a state rebuild and starts a manual sync', async () => {
+		const triggerManualSync = vi.spyOn(plugin, 'triggerManualSync').mockResolvedValue(undefined);
+		await plugin.onload();
+
+		const command = vi.mocked(plugin.addCommand).mock.calls
+			.map(([entry]) => entry)
+			.find((entry) => entry.id === 'force-full-sync');
+		expect(command?.name).toBe('Force full sync (rebuild sync state)');
+
+		await command?.callback?.();
+
+		expect(mocks.syncStateManager.clearState).toHaveBeenCalledExactlyOnceWith();
+		expect(triggerManualSync).toHaveBeenCalledExactlyOnceWith();
+		expect(mocks.syncStateManager.clearState).toHaveBeenCalledBefore(triggerManualSync);
+	});
+
 	it('onload defers authenticated initialization until the workspace layout is ready', async () => {
 		mocks.tokenStorage.hasTokens.mockReturnValue(true);
 		let layoutReady: (() => void) | undefined;
