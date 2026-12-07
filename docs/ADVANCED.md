@@ -4,13 +4,17 @@ This document covers advanced configuration options for power users.
 
 ## `.syncIgnore` File
 
-Create a `.syncIgnore` file at your vault root to skip extra files/folders from sync (similar to `.gitignore`).
+Create a `.syncIgnore` file at your vault root to exclude files and folders from sync. The matcher now follows `.gitignore` glob and anchoring rules for exclusions. Review existing patterns when upgrading because the same rule can now match different paths.
 
 - One pattern per line
 - `#` starts a comment
 - `!` negation patterns are not supported
-- Folder pattern example: `private/`
-- Wildcard example: `*.tmp`
+- A bare name such as `private` matches files and folders at any depth, including the contents of matching folders.
+- A trailing slash restricts a pattern to folders. `private/` matches both `private/` and `notes/private/`.
+- A leading slash or a slash between path components anchors the pattern to the vault root. `/private/` matches only the top-level folder, and `attachments/videos/` matches that exact folder path.
+- `*` matches zero or more characters within a path component, `?` matches one character, and `[ab]` matches either `a` or `b`. For example, `draft?.md` matches `draft1.md`, and `draft[ab].md` matches `drafta.md` and `draftb.md`.
+- Backslashes are treated as path separators. `notes\private\` works like `notes/private/`.
+- Use `**` to match across folder levels, as in `attachments/**/scratch.md`.
 
 **Example `.syncIgnore`:**
 ```
