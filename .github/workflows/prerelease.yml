@@ -222,7 +222,7 @@ jobs:
           done
 
       - name: Create GitHub Pre-release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ steps.bump.outputs.version }}
           name: "Beta ${{ steps.bump.outputs.version }}"
