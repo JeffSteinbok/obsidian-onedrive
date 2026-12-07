@@ -24,6 +24,7 @@ npm run test:watch   # Tests in watch mode
 npm run test:coverage # Coverage report
 npm run lint         # Linter
 npm run format       # Format code
+npm run format:check # Check formatting
 ```
 
 ## Project Structure

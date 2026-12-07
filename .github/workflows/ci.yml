@@ -18,6 +18,13 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run format:check
+      - name: Check formatting after a version bump
+        run: |
+          bump_dir="$(mktemp -d)"
+          trap 'rm -rf "$bump_dir"' EXIT
+          cp version-bump.mjs manifest.json versions.json "$bump_dir"
+          (cd "$bump_dir" && npm_package_version=999.0.0 node version-bump.mjs)
+          npx prettier --check --config .prettierrc "$bump_dir/manifest.json" "$bump_dir/versions.json"
       - run: npm run build
       - run: npx vitest run --coverage
       - name: Run Obsidian community validator
