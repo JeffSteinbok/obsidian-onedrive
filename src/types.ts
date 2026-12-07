@@ -187,6 +187,8 @@ export type SyncOperation = {
 	 * corrupts every id-keyed inference we make (issues #177, #178).
 	 */
 	isConflictCopy?: boolean;
+	/** Restore a deleted file only while its local path is still absent. */
+	restoreDeletedFile?: boolean;
 	/** Conflict copy that must be written before uploading an untracked local file. */
 	preserveRemoteCopyAt?: string;
 };
