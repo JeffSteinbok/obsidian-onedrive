@@ -1953,6 +1953,9 @@ describe('SyncEngine', () => {
 		['draft?.md', ['draft1.md', 'notes/drafta.md'], ['draf.md', 'draft.md', 'draft12.md', 'draft/.md']],
 		['draft[ab].md', ['drafta.md', 'notes/draftb.md'], ['draftc.md', 'draft[ab].md']],
 		['draft[0-9].md', ['draft1.md'], ['drafta.md']],
+		['draft[!ab].md', ['draftc.md', 'notes/draft1.md'], ['drafta.md', 'notes/draftb.md', 'draft.md']],
+		['/draft[[:digit:]].md', ['draft1.md'], ['drafta.md', 'notes/draft1.md', 'draft12.md']],
+		['draft[]].md', ['draft].md'], ['draft[.md', 'draft.md']],
 		['private', ['private', 'private/a.md', 'notes/private/a.md'], ['notes/private.md', 'private-notes/a.md']],
 		['private/', ['private/a.md', 'notes/private/a.md'], ['private', 'notes/private', 'private-notes/a.md']],
 		['/private/', ['private/a.md'], ['private', 'notes/private/a.md']],
@@ -1977,11 +1980,12 @@ describe('SyncEngine', () => {
 		expect(mockFileOps.downloadFile.mock.calls.map(([id]) => id).sort()).toEqual([...kept].sort());
 	});
 
-	it.each(['upgrade', 'removed rule'] as const)(
+	it.each(['upgrade', 'removed rule', 'matcher update'] as const)(
 		'compares a newly included local file and downloads a cloud-only file after %s',
 		async (transition) => {
-			const shared = 'draft.md';
-			const cloudOnly = 'readme.md';
+			const shared = transition === 'matcher update' ? 'drafta.md' : 'draft.md';
+			const cloudOnly = transition === 'matcher update' ? 'readmea.md' : 'readme.md';
+			let rules = '';
 			const queue = new ConflictQueue(mockApp as any, stateManager, mockEventManager as any, '.obsidian');
 			conflictResolver.setStrategy(ConflictResolutionStrategy.MANUAL);
 			syncEngine = new SyncEngine(
@@ -1998,8 +2002,17 @@ describe('SyncEngine', () => {
 			} else {
 				stateManager.setLastSyncTime(1_000);
 				stateManager.setDeltaLink('legacy-ignore-cursor', true);
-				// The old regex interpreted ? as optional, excluding both paths.
-				mockApp.vault.adapter.read.mockResolvedValue('draft?.md\nreadme?.md');
+				// Before PR #276, the regex interpreted ? as optional.
+				rules = 'draft?.md\nreadme?.md';
+				if (transition === 'matcher update') {
+					// The first library version treated ! as a literal class member.
+					const previousRules = ['draft[!ab].md', 'readme[!ab].md'];
+					rules = previousRules.join('\n');
+					stateManager.setIgnoreRulesFingerprint(hashContent(new TextEncoder().encode(JSON.stringify([
+						1, SyncEngine['DEFAULT_IGNORE_PATTERNS'], previousRules,
+					]))));
+				}
+				mockApp.vault.adapter.read.mockResolvedValue(rules);
 			}
 			mockClient.getDelta.mockClear().mockImplementation(async (cursor) => ({
 				items: cursor ? [] : [
@@ -2021,7 +2034,8 @@ describe('SyncEngine', () => {
 			expect(mockFileOps.downloadFile).toHaveBeenCalledWith(cloudOnly + '-id');
 			expect(mockApp.vault.adapter.writeBinary).toHaveBeenCalledWith(cloudOnly, expect.any(ArrayBuffer));
 
-			const content = transition === 'upgrade' ? 'readme?.md\ndraft?.md\ndraft?.md' : '';
+			const lines = rules.split('\n').reverse();
+			const content = [...lines, lines[0]].join('\n');
 			mockApp.vault.adapter.read.mockResolvedValue('# comment\n' + content);
 			stateManager.loadState(JSON.parse(JSON.stringify(stateManager.prepareForSave())));
 			await syncEngine.performSync();

@@ -3522,7 +3522,7 @@ export class SyncEngine {
 		// Exclusion order and duplicate rules cannot affect matching without negation.
 		const rules = [...new Set(patterns)].sort();
 		const fingerprint = hashContent(new TextEncoder().encode(JSON.stringify([
-			1, // Bump when the matcher semantics change.
+			2, // Bump when matcher semantics change, including dependency updates.
 			SyncEngine.DEFAULT_IGNORE_PATTERNS,
 			rules,
 		])));
