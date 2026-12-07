@@ -291,7 +291,7 @@ export interface SyncEngineOptions {
 	/** Plugin version for User-Agent headers */
 	pluginVersion?: string;
 	/** Max concurrent upload/download operations */
-	maxConcurrentOperations?: number;
+	getMaxConcurrentOperations?: () => number;
 	/**
 	 * Returns true if atomic PATCH moves should be used instead of
 	 * delete+upload. A getter, not a snapshot: the user can toggle this in
