@@ -37,7 +37,8 @@ export class FileOperations {
 	async uploadFile(
 		remotePath: string,
 		content: ArrayBuffer,
-		onProgress?: (uploaded: number, total: number) => void
+		onProgress?: (uploaded: number, total: number) => void,
+		ifMatch?: string | null
 	): Promise<OneDriveItem> {
 		logger.debug('Uploading file:', remotePath);
 
@@ -48,7 +49,7 @@ export class FileOperations {
 		}
 
 		// Upload file
-		return this.chunkUploader.uploadFile(remotePath, content, onProgress);
+		return this.chunkUploader.uploadFile(remotePath, content, onProgress, ifMatch);
 	}
 
 	/**

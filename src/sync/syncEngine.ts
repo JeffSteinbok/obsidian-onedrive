@@ -185,6 +185,8 @@ interface SyncExecutionResult {
 	conflictedPaths: string[];
 	failedPaths: string[];
 	staleDeletePaths: string[];
+	fullDeltaNeeded: boolean;
+	staleTransferPaths: Set<string>;
 	deferredPaths: string[];
 	missingUploadPaths: Set<string>;
 	remoteRetryPaths: Set<string>;
@@ -194,6 +196,11 @@ interface SyncExecutionResult {
 class UploadSourceMissingError extends Error {}
 
 class RemoteDeleteVersionChangedError extends Error {}
+class TransferVersionChangedError extends Error {
+	constructor(message: string, readonly needsFullDelta = false) {
+		super(message);
+	}
+}
 
 class PreserveRemoteCopyError extends Error {
 	constructor(readonly originalError: unknown) {
@@ -663,9 +670,9 @@ export class SyncEngine {
 			// Phase 4: Execute all planned sync operations with progress tracking
 			const {
 				completed, downloadedPaths, conflictedPaths, failedPaths, deferredPaths,
-				missingUploadPaths, remoteRetryPaths, uploadRetryPaths, staleDeletePaths,
+				missingUploadPaths, remoteRetryPaths, uploadRetryPaths, staleDeletePaths, fullDeltaNeeded, staleTransferPaths,
 			} = await this.executeSyncOperations(operations, progress);
-			this.finishReconcileRetries(attemptedPaths, failedPaths);
+			this.finishReconcileRetries(attemptedPaths, failedPaths.filter((path) => !staleTransferPaths.has(path)));
 
 			// Clean up empty folders left behind by folder-delete expansion
 			if (deletedFolderPaths.length > 0) {
@@ -699,6 +706,10 @@ export class SyncEngine {
 					movedRemoteChanges.set(operation.remoteState.path, operation.path);
 				}
 			}
+			const downloadSnapshots = new Map(operations
+				.filter(({ direction, remoteState, isConflictCopy }) =>
+					direction === SyncDirection.DOWNLOAD && remoteState && !isConflictCopy)
+				.map(({ path, expectedLocalStat }) => [path, expectedLocalStat]));
 			const pendingItems = new Map<string, PendingRemoteItem>();
 			for (const item of plannableRemoteChanges) {
 				const sourcePath = this.remotePathToVaultPath(item);
@@ -709,6 +720,8 @@ export class SyncEngine {
 					const local = this.app.vault.getAbstractFileByPath(path);
 					const localStat = previous
 						? previous.localStat
+						: downloadSnapshots.has(path)
+						? downloadSnapshots.get(path) ?? undefined
 						: local instanceof TFile ? { mtime: local.stat.mtime, size: local.stat.size } : undefined;
 					const pendingItem = {
 						...item,
@@ -721,6 +734,9 @@ export class SyncEngine {
 				}
 			}
 			checkpointDelta(pendingItems);
+			if (fullDeltaNeeded || [...staleTransferPaths].some((path) => retryPaths.has(path))) {
+				this.resetTransferDelta();
+			}
 
 			if (failedPathSet.size === 0 && conflictedPaths.length === 0) {
 				this.eventManager.clearDirtyFiles();
@@ -932,10 +948,7 @@ export class SyncEngine {
 			dirtyPaths.add(change.path);
 			if (change.oldPath) dirtyPaths.add(change.oldPath);
 		}
-		const pendingPaths = new Set(this.stateManager.getPendingRemoteItems().map((item) => item.__resolvedVaultPath));
-		const configChanges = (await this.detectConfigFileChanges(ignoreMatchers, dirtyPaths)).filter(
-			({ path, type }) => type !== LocalChangeType.CREATE || !pendingPaths.has(path)
-		);
+		const configChanges = await this.detectConfigFileChanges(ignoreMatchers, dirtyPaths);
 		localChanges.push(...configChanges);
 
 		// Files we hold but have never put on OneDrive (conflict copies, and
@@ -1117,7 +1130,9 @@ export class SyncEngine {
 				continue;
 			}
 
-			if (trackedState.localContentHash && hash !== trackedState.localContentHash) {
+			if (trackedState.localContentHash
+				? hash !== trackedState.localContentHash
+				: pendingItems.has(path)) {
 				logger.debug(`External change: content of ${path} changed`);
 				changes.push({ path, type: LocalChangeType.MODIFY });
 				continue;
@@ -1186,6 +1201,8 @@ export class SyncEngine {
 	): Promise<LocalChange[]> {
 		const adapter = this.app.vault.adapter;
 		const changes: LocalChange[] = [];
+		const pendingItems = new Map(this.stateManager.getPendingRemoteItems()
+			.map((item) => [item.__resolvedVaultPath, item]));
 
 		// Gather all syncable config paths (fixed + installed plugins)
 		const allConfigPaths = await getAllSyncableConfigPaths(
@@ -1213,14 +1230,19 @@ export class SyncEngine {
 				if (stat && stat.type === 'file') {
 					// File exists locally
 					if (!trackedState) {
-						changes.push({ path, type: LocalChangeType.CREATE });
+						const pending = pendingItems.get(path);
+						if (!pending) {
+							changes.push({ path, type: LocalChangeType.CREATE });
+						} else if (pending.localStat?.mtime !== stat.mtime || pending.localStat.size !== stat.size) {
+							changes.push({ path, type: LocalChangeType.MODIFY });
+						}
 					} else if (stat.mtime !== trackedState.localMtime || stat.size !== trackedState.size) {
 						// Mtime or size changed — read content and compare hash
 						// to avoid false positives from Obsidian touching files on startup
 						const content = await adapter.readBinary(path);
 						const hash = hashContent(new Uint8Array(content));
 						if (hash !== trackedState.localContentHash) {
-							if (!trackedState.localContentHash) {
+							if (!trackedState.localContentHash && !pendingItems.has(path)) {
 								// Hash was never stored (e.g. after reconcile) —
 								// backfill it without treating as a change
 								logger.debug(`Config file hash backfilled: ${path} (${hash})`);
@@ -1648,6 +1670,7 @@ export class SyncEngine {
 			operation.direction === SyncDirection.DOWNLOAD ||
 			operation.direction === SyncDirection.CONFLICT ||
 			error instanceof PreserveRemoteCopyError ||
+			(operation.direction === SyncDirection.UPLOAD && error instanceof TransferVersionChangedError) ||
 			operation.moveWithRemoteChange
 		);
 		return {
@@ -1665,6 +1688,10 @@ export class SyncEngine {
 					.filter((failure) => failure.error instanceof UploadSourceMissingError)
 					.map((failure) => failure.operation.path)
 			),
+			fullDeltaNeeded: failures.some(({ error }) =>
+				error instanceof TransferVersionChangedError && error.needsFullDelta),
+			staleTransferPaths: new Set(failures.filter(({ error }) =>
+				error instanceof TransferVersionChangedError).map(({ operation }) => operation.path)),
 			remoteRetryPaths: new Set(remoteFailures.map(({ operation }) => operation.remoteState?.path ?? operation.path)),
 			uploadRetryPaths: new Set(failures
 				.filter(({ operation, error }) =>
@@ -1677,6 +1704,11 @@ export class SyncEngine {
 				.filter((failure) => failure.deferrable)
 				.map((failure) => failure.operation.path),
 		};
+	}
+
+	private resetTransferDelta(): void {
+		this.stateManager.resetDeltaLink();
+		this.stateManager.setObsidianDeltaLink(undefined);
 	}
 
 	/**
@@ -1965,7 +1997,11 @@ export class SyncEngine {
 				}
 				// Upload the file at its new path
 				logger.debug(`Rename: scheduling upload to new path ${change.path}`);
-				operations.push({ path: change.path, direction: SyncDirection.UPLOAD });
+				operations.push({
+					path: change.path,
+					direction: SyncDirection.UPLOAD,
+					remoteState: remoteItem?.file && !remoteItem.deleted ? this.itemToFileState(remoteItem) : undefined,
+				});
 				this.stateManager.removeFileState(change.oldPath);
 				remoteByPath.delete(change.path);
 				continue;
@@ -1989,7 +2025,7 @@ export class SyncEngine {
 				// The delta API reports our own upload as a "change" (new mtime), but if
 				// the hash matches what we stored, the content is the same — just upload.
 				const remoteHash = remoteItem.file?.hashes?.quickXorHash || '';
-				if (knownState && knownState.remoteHash === remoteHash) {
+				if (knownState && remoteHash && knownState.remoteHash === remoteHash) {
 					logger.debug(
 						`Remote hash unchanged for ${change.path} — uploading local (no real conflict)`
 					);
@@ -2011,6 +2047,7 @@ export class SyncEngine {
 							operations.push({
 								path: change.path,
 								direction: SyncDirection.DOWNLOAD,
+								expectedLocalStat: null,
 								remoteState: this.itemToFileState(remoteItem),
 							});
 						}
@@ -2037,8 +2074,12 @@ export class SyncEngine {
 					if (isConflict) {
 						this.pushConflictResolution(operations, change.path, localStat, remoteItem, knownState);
 					} else {
-						// No known state, upload local
-						operations.push({ path: change.path, direction: SyncDirection.UPLOAD });
+						// No known state, upload local over the version observed by the planner.
+						operations.push({
+							path: change.path,
+							direction: SyncDirection.UPLOAD,
+							remoteState: this.itemToFileState(remoteItem),
+						});
 					}
 				}
 				// Remove from remote map so we don't process it again
@@ -2046,8 +2087,12 @@ export class SyncEngine {
 				continue;
 			}
 
-			// Local change, no remote change — upload
-			operations.push({ path: change.path, direction: SyncDirection.UPLOAD });
+			// Local change, no remote delta — use the last tracked cloud version.
+			operations.push({
+				path: change.path,
+				direction: SyncDirection.UPLOAD,
+				remoteState: this.stateManager.getFileState(change.path),
+			});
 		}
 
 		// Process remaining remote changes (not conflicting with local)
@@ -2075,7 +2120,8 @@ export class SyncEngine {
 			if (isFirstSync) {
 				const file = this.app.vault.getAbstractFileByPath(vaultPath);
 				if (file instanceof TFile) {
-					if (file.stat.size === (item.size || 0)) {
+					const { mtime, size } = file.stat;
+					if (size === (item.size || 0)) {
 						// Same size — verify content via hash when the remote item
 						// carries one (same-size-different-content would otherwise
 						// silently never sync). Falls back to trusting the size
@@ -2090,6 +2136,7 @@ export class SyncEngine {
 					operations.push({
 						path: vaultPath,
 						direction: SyncDirection.DOWNLOAD,
+						expectedLocalStat: { mtime, size },
 						remoteState: this.itemToFileState(item),
 					});
 					continue;
@@ -2100,9 +2147,9 @@ export class SyncEngine {
 			const knownState = this.stateManager.getFileState(vaultPath);
 			if (knownState) {
 				const remoteHash = item.file?.hashes?.quickXorHash || '';
-				if (knownState.remoteHash === remoteHash) {
-					// A metadata-only change can still refresh the delete precondition.
-					if (remoteHash && knownState.oneDriveId === item.id &&
+				if (remoteHash && knownState.remoteHash === remoteHash) {
+					// A metadata-only change can still refresh the transfer and delete preconditions.
+					if (knownState.oneDriveId === item.id &&
 						item.eTag && item.eTag !== knownState.remoteETag &&
 						item.eTag !== knownState.deleteAwaitingDelta?.rejectedETag) {
 						this.stateManager.setFileState(vaultPath, {
@@ -2115,10 +2162,14 @@ export class SyncEngine {
 				}
 			}
 
-			// Remote change — download
+			// Remote change — download over the local version used for planning.
+			const local = await this.getLocalFileStat(vaultPath, this.app.vault.getAbstractFileByPath(vaultPath));
 			operations.push({
 				path: vaultPath,
 				direction: SyncDirection.DOWNLOAD,
+				expectedLocalStat: local && knownState
+					? { mtime: knownState.localMtime, size: knownState.size }
+					: local,
 				remoteState: this.itemToFileState(item),
 			});
 		}
@@ -2179,6 +2230,7 @@ export class SyncEngine {
 				operations.push({
 					path,
 					direction: resolution.direction,
+					expectedLocalStat: { mtime: localStat.mtime, size: localStat.size },
 					localState,
 					remoteState,
 				});
@@ -2201,7 +2253,7 @@ export class SyncEngine {
 		path: string,
 		file: TAbstractFile | null
 	): Promise<{ mtime: number; size: number } | null> {
-		if (file instanceof TFile) return file.stat;
+		if (file instanceof TFile) return { mtime: file.stat.mtime, size: file.stat.size };
 		if (file) return null; // a folder
 		// Callers use null as evidence of absence when making conflict
 		// decisions. Let stat errors abort planning and retain the delta cursor.
@@ -2359,7 +2411,7 @@ export class SyncEngine {
 				await this.queueConflict(operation);
 			}
 		} catch (error) {
-			if (!(error instanceof RemoteDeleteVersionChangedError)) {
+			if (!(error instanceof RemoteDeleteVersionChangedError || error instanceof TransferVersionChangedError)) {
 				logger.error(`Failed to execute operation for ${operation.path}:`, error);
 			}
 			throw error;
@@ -2401,7 +2453,7 @@ export class SyncEngine {
 							),
 						};
 						failures.push(failure);
-						if (normalizedError instanceof RemoteDeleteVersionChangedError) {
+						if (normalizedError instanceof RemoteDeleteVersionChangedError || normalizedError instanceof TransferVersionChangedError) {
 							logger.info(normalizedError.message);
 						} else if (failure.deferrable) {
 							logger.warn(
@@ -2468,7 +2520,8 @@ export class SyncEngine {
 			localMtime,
 			operation.remoteState.remoteModifiedTime,
 			operation.remoteState.oneDriveId,
-			operation.remoteState.remoteHash
+			operation.remoteState.remoteHash,
+			operation.remoteState.remoteETag
 		);
 	}
 
@@ -2481,8 +2534,8 @@ export class SyncEngine {
 		let localMtime: number;
 
 		if (file instanceof TFile) {
-			content = await this.app.vault.readBinary(file);
 			localMtime = file.stat.mtime;
+			content = await this.app.vault.readBinary(file);
 		} else {
 			// Config files aren't TFile — read via adapter
 			const adapter = this.app.vault.adapter;
@@ -2491,13 +2544,24 @@ export class SyncEngine {
 				// Leave the tracked base intact and let the next scan re-observe it.
 				throw new UploadSourceMissingError(`File vanished before upload: ${operation.path}`);
 			}
-			content = await adapter.readBinary(operation.path);
 			const stat = await adapter.stat(operation.path);
 			localMtime = stat?.mtime ?? Date.now();
+			content = await adapter.readBinary(operation.path);
 		}
 
 		const remotePath = this.vaultPathToRemotePath(operation.path);
-		const item = await this.fileOps.uploadFile(remotePath, content);
+		const etag = operation.remoteState?.remoteETag ?? null;
+		let item: OneDriveItem;
+		try {
+			item = await this.fileOps.uploadFile(remotePath, content, undefined, etag);
+		} catch (error) {
+			const status = extractStatusCode(error);
+			if (status !== 412 && !(etag === null && status === 409)) throw error;
+			throw new TransferVersionChangedError(
+				`Remote version of ${operation.path} changed before upload; will re-plan next sync`,
+				etag === null
+			);
+		}
 
 		fileStates.setFileState(operation.path, {
 			path: operation.path,
@@ -2547,6 +2611,24 @@ export class SyncEngine {
 		}
 	}
 
+	private async verifyDownloadDestination(operation: SyncOperation): Promise<void> {
+		const { path, restoreDeletedFile, isConflictCopy, expectedLocalStat } = operation;
+		if (expectedLocalStat === undefined && !restoreDeletedFile && !isConflictCopy) return;
+
+		const file = this.app.vault.getAbstractFileByPath(path);
+		const adapter = this.app.vault.adapter;
+		// Check disk even for indexed files: Obsidian may not have seen an external write yet.
+		const current = await adapter.stat(path);
+		const observed = current?.type === 'file' ? current : null;
+		const matches = expectedLocalStat
+			? !!observed &&
+				observed.mtime === expectedLocalStat.mtime && observed.size === expectedLocalStat.size
+			: !current && !file && (!restoreDeletedFile || !(await adapter.exists(path)));
+		if (!matches) {
+			throw new TransferVersionChangedError(`Local version of ${path} changed before download; will re-plan next sync`);
+		}
+	}
+
 	/**
 	 * Download a file from OneDrive
 	 */
@@ -2563,19 +2645,15 @@ export class SyncEngine {
 
 		// Use adapter API — works for all files including .obsidian/
 		const adapter = this.app.vault.adapter;
-		if (operation.restoreDeletedFile && await adapter.exists(operation.path)) {
-			throw new Error(`Cannot restore ${operation.path}: the local path exists again`);
-		}
+		await this.verifyDownloadDestination(operation);
 		try {
 			// Mark as our own write so event manager ignores the resulting vault events
 			this.eventManager.markOwnWrites([operation.path]);
 			await adapter.writeBinary(operation.path, content);
 		} catch {
-			await this.ensureVaultFolders(operation.path);
 			try {
-				if (operation.restoreDeletedFile && await adapter.exists(operation.path)) {
-					throw new Error(`Cannot restore ${operation.path}: the local path exists again`);
-				}
+				await this.ensureVaultFolders(operation.path);
+				await this.verifyDownloadDestination(operation);
 				await adapter.writeBinary(operation.path, content);
 			} catch (retryError) {
 				// Write failed — remove from ownWritePaths so future edits aren't suppressed
@@ -3402,14 +3480,14 @@ export class SyncEngine {
 	private async gatherReconcileLocalFiles(
 		remoteFiles: ReadonlyMap<string, OneDriveItem>,
 		ignoreMatchers: RegExp[]
-	): Promise<Map<string, { size: number }>> {
+	): Promise<Map<string, { mtime: number; size: number }>> {
 		const inScope = (path: string) =>
 			this.shouldSyncPath(path) && !this.shouldIgnorePath(path, ignoreMatchers);
-		const localByPath = new Map<string, { size: number }>(
+		const localByPath = new Map<string, { mtime: number; size: number }>(
 			this.app.vault
 				.getFiles()
 				.filter((file) => isVaultRelativePath(file.path) && inScope(file.path))
-				.map((file) => [file.path, { size: file.stat.size }])
+				.map((file) => [file.path, { mtime: file.stat.mtime, size: file.stat.size }])
 		);
 		const adapter = this.app.vault.adapter;
 		const configPaths = await getAllSyncableConfigPaths(
@@ -3427,7 +3505,7 @@ export class SyncEngine {
 			if (remoteFiles.has(path) && !(await adapter.exists(path, true))) {
 				throw new Error(`Cannot reconcile because the local path does not exactly match the cloud path: ${path}`);
 			}
-			localByPath.set(path, { size: stat.size });
+			localByPath.set(path, { mtime: stat.mtime, size: stat.size });
 		}
 		return localByPath;
 	}
@@ -3465,6 +3543,9 @@ export class SyncEngine {
 				if (local instanceof TFolder || stat?.type === 'folder' || remote?.folder) continue;
 				retries.push({
 					path, direction, remoteState: remote && this.itemToFileState(remote),
+					expectedLocalStat: operation.expectedLocalStat === undefined
+						? await this.getLocalFileStat(path, local)
+						: operation.expectedLocalStat,
 				});
 			} else if (direction === SyncDirection.UPLOAD) {
 				if (localFile) retries.push(operation);
@@ -3486,6 +3567,7 @@ export class SyncEngine {
 	private async executeReconcileOperations(
 		operations: ReconcileOperation[],
 		fileStates: Map<string, FileState>,
+		remoteFiles: ReadonlyMap<string, OneDriveItem>,
 		progress: ProgressFn
 	): Promise<number> {
 		let failures: SyncOperationFailure[] = [];
@@ -3521,8 +3603,20 @@ export class SyncEngine {
 		}
 		this.stateManager.replaceFileStates(fileStates);
 		this.rememberReconcileExclusions();
-		this.stateManager.setPendingRemoteItems([]);
-		this.stateManager.setPendingReconcileOperations(operations.filter(({ path }) => failedPaths.has(path)));
+		const stalePaths = new Set(failures.filter(({ error }) => error instanceof TransferVersionChangedError)
+			.map(({ operation }) => operation.path));
+		const pendingItems: PendingRemoteItem[] = [];
+		for (const path of stalePaths) {
+			const item = remoteFiles.get(path);
+			if (!item) continue;
+			const pending = { ...item, __resolvedVaultPath: path, retryScopeComparison: true };
+			delete pending['@microsoft.graph.downloadUrl'];
+			pendingItems.push(pending);
+		}
+		this.stateManager.setPendingRemoteItems(pendingItems);
+		this.stateManager.setPendingReconcileOperations(operations.filter(({ path }) =>
+			failedPaths.has(path) && !stalePaths.has(path)));
+		if (stalePaths.size) this.resetTransferDelta();
 		if (failures.length > 0) {
 			// Events queued before reconcile describe the old local state.
 			this.eventManager.removeDirtyPaths([...fileStates.keys(), ...operations.map(({ path }) => path)]);
@@ -3605,6 +3699,7 @@ export class SyncEngine {
 					operations.push({
 						path,
 						direction: SyncDirection.DOWNLOAD,
+						expectedLocalStat: null,
 						remoteState: this.itemToFileState(item),
 					});
 				} else {
@@ -3620,6 +3715,7 @@ export class SyncEngine {
 						operations.push({
 							path,
 							direction: SyncDirection.DOWNLOAD,
+							expectedLocalStat: local,
 							remoteState: this.itemToFileState(item),
 						});
 					} else {
@@ -3654,7 +3750,7 @@ export class SyncEngine {
 				}
 			}
 
-			const failed = await this.executeReconcileOperations(operations, matchingFileStates, progress);
+			const failed = await this.executeReconcileOperations(operations, matchingFileStates, remoteFiles, progress);
 			if (failed > 0) {
 				throw new Error(`Reconcile failed for ${failed} operation(s)`);
 			}
@@ -3799,6 +3895,7 @@ export class SyncEngine {
 						operations.push({
 							path,
 							direction: SyncDirection.UPLOAD,
+							remoteState: this.itemToFileState(item),
 						});
 					} else {
 						// Stage the state refresh for files that match or lack a comparable hash.
@@ -3832,7 +3929,7 @@ export class SyncEngine {
 				}
 			}
 
-			const failed = await this.executeReconcileOperations(operations, matchingFileStates, progress);
+			const failed = await this.executeReconcileOperations(operations, matchingFileStates, remoteFiles, progress);
 			if (failed > 0) {
 				throw new Error(`Reconcile-to-cloud failed for ${failed} operation(s)`);
 			}

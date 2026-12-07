@@ -137,6 +137,51 @@ describe('Chunk Upload', () => {
 				expect(mockClient.buildEndpoint).toHaveBeenCalledWith('test.txt', 'content');
 			});
 
+			it('sends the expected eTag on a small upload and preserves a 412', async () => {
+				vi.mocked(requestUrl).mockResolvedValue({ status: 412, json: {} } as never);
+
+				await expect(uploader.uploadFile('test.txt', new ArrayBuffer(10), undefined, '"v1"'))
+					.rejects.toMatchObject({ statusCode: 412 });
+
+				expect(requestUrl).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+					method: 'PUT',
+					headers: expect.objectContaining({ 'If-Match': '"v1"' }),
+				}));
+			});
+
+			it('requests create-only behavior for a small upload without a known version', async () => {
+				vi.mocked(requestUrl).mockResolvedValue({ status: 201, json: { id: 'new' } } as never);
+
+				await uploader.uploadFile('test.txt', new ArrayBuffer(10), undefined, null);
+
+				expect(requestUrl).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+					url: expect.stringContaining('?@microsoft.graph.conflictBehavior=fail'),
+					headers: expect.objectContaining({ 'If-None-Match': '*' }),
+				}));
+			});
+
+			it.each([
+				{ etag: '"v1"', header: 'If-Match', value: '"v1"', behavior: 'replace' },
+				{ etag: null, header: 'If-None-Match', value: '*', behavior: 'fail' },
+			])('applies $header before starting a chunked upload', async ({ etag, header, value, behavior }) => {
+				const request = {
+					header: vi.fn(),
+					post: vi.fn().mockRejectedValue({ statusCode: 412 }),
+				};
+				const api = vi.fn().mockReturnValue(request);
+				mockClient.getClient.mockReturnValue({ api });
+
+				await expect(uploader.uploadFile('test.txt', new ArrayBuffer(SYNC_CONFIG.SMALL_FILE_THRESHOLD), undefined, etag))
+					.rejects.toMatchObject({ statusCode: 412 });
+
+				expect(mockClient.buildEndpoint).toHaveBeenCalledWith('test.txt', 'createUploadSession');
+				expect(request.header).toHaveBeenCalledExactlyOnceWith(header, value);
+				expect(request.post).toHaveBeenCalledExactlyOnceWith({
+					item: { '@microsoft.graph.conflictBehavior': behavior },
+				});
+				expect(requestUrl).not.toHaveBeenCalled();
+			});
+
 			it('should throw OneDriveError on upload failure', async () => {
 				const smallContent = new ArrayBuffer(1024);
 				vi.mocked(requestUrl).mockResolvedValue({

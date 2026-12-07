@@ -168,9 +168,11 @@ export enum SyncDirection {
 	MOVE = 'move', // Atomic move/rename using OneDrive PATCH API
 }
 
+type LocalFileSnapshot = { mtime: number; size: number };
+
 export type ReconcileOperation = { path: string } & (
-	| { direction: SyncDirection.DOWNLOAD; remoteState?: FileState }
-	| { direction: SyncDirection.UPLOAD }
+	| { direction: SyncDirection.DOWNLOAD; remoteState?: FileState; expectedLocalStat?: LocalFileSnapshot | null }
+	| { direction: SyncDirection.UPLOAD; remoteState?: FileState }
 	| { direction: SyncDirection.DELETE_REMOTE; deleteRemoteId: string }
 );
 
@@ -194,6 +196,8 @@ export type SyncOperation = {
 	isConflictCopy?: boolean;
 	/** Restore a deleted file only while its local path is still absent. */
 	restoreDeletedFile?: boolean;
+	/** Local version authorized for download replacement. Null requires an absent path. */
+	expectedLocalStat?: LocalFileSnapshot | null;
 	/** Conflict copy that must be written before uploading an untracked local file. */
 	preserveRemoteCopyAt?: string;
 };
@@ -229,7 +233,8 @@ export interface SyncEngineConflictQueue {
 		localMtime: number,
 		remoteMtime: number,
 		remoteId: string,
-		remoteHash: string
+		remoteHash: string,
+		remoteETag?: string
 	): Promise<ConflictEntry>;
 }
 
@@ -330,6 +335,7 @@ export interface ConflictEntry {
 	remoteSize: number;
 	remoteOneDriveId: string;
 	remoteHash: string;
+	remoteETag?: string;
 	incomingFile?: 'incoming' | 'incoming-next';
 	createdAt: number;
 	isTextFile: boolean;
