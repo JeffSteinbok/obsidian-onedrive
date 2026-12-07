@@ -23,9 +23,13 @@ concurrency:
 
 jobs:
   test:
-    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
+      - name: Reject releases from outside main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Stable releases must be dispatched from the main branch. Dispatch a new run with --ref main."
+          exit 1
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
@@ -72,8 +76,13 @@ jobs:
 
           const betaManifest = JSON.parse(readFileSync('manifest-beta.json', 'utf8'));
           const stableManifest = JSON.parse(readFileSync('manifest.json', 'utf8'));
-          betaManifest.version = stableManifest.version;
-          writeFileSync('manifest-beta.json', JSON.stringify(betaManifest, null, '\t') + '\n');
+          const betaBase = betaManifest.version.replace(/-beta\.\d+$/, '').split('.').map(Number);
+          const stable = stableManifest.version.split('.').map(Number);
+          const differingPart = betaBase.findIndex((part, index) => part !== stable[index]);
+          if (differingPart === -1 || betaBase[differingPart] < stable[differingPart]) {
+            betaManifest.version = stableManifest.version;
+            writeFileSync('manifest-beta.json', JSON.stringify(betaManifest, null, '\t') + '\n');
+          }
           JS
           NEW_VERSION=$(node -p "require('./package.json').version")
           echo "New version: $NEW_VERSION"
