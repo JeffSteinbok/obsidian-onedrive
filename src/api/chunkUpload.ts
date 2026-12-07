@@ -9,7 +9,7 @@ import { OneDriveUploadSession, OneDriveItem } from '../types';
 import { SYNC_CONFIG, GRAPH_API_ENDPOINT } from '../constants';
 import { logger } from '../utils/logger';
 import { retryWithBackoff } from '../utils/retry';
-import { oneDriveHttpError, requestOneDriveUrl, wrapOneDriveError } from '../utils/errors';
+import { extractStatusCode, oneDriveHttpError, requestOneDriveUrl, wrapOneDriveError } from '../utils/errors';
 import { OneDriveClient } from './oneDriveClient';
 
 // How many times a large-file upload may consult the session's
@@ -42,7 +42,9 @@ export class ChunkUploader {
 	async uploadFile(
 		filePath: string,
 		content: ArrayBuffer,
-		onProgress?: (uploaded: number, total: number) => void
+		onProgress?: (uploaded: number, total: number) => void,
+		ifMatch?: string | null,
+		itemId?: string
 	): Promise<OneDriveItem> {
 		const fileSize = content.byteLength;
 
@@ -50,11 +52,11 @@ export class ChunkUploader {
 
 		// Use simple upload for small files
 		if (fileSize < SYNC_CONFIG.SMALL_FILE_THRESHOLD) {
-			return this.uploadSmallFile(filePath, content);
+			return this.uploadSmallFile(filePath, content, ifMatch, itemId);
 		}
 
 		// Use chunked upload for large files
-		return this.uploadLargeFile(filePath, content, onProgress);
+		return this.uploadLargeFile(filePath, content, onProgress, ifMatch, itemId);
 	}
 
 	/**
@@ -63,12 +65,15 @@ export class ChunkUploader {
 	 * Graph SDK's .put(), which internally calls Buffer.from() — a Node.js
 	 * built-in that is not available on Android / iOS.
 	 */
-	private async uploadSmallFile(filePath: string, content: ArrayBuffer): Promise<OneDriveItem> {
+	private async uploadSmallFile(
+		filePath: string, content: ArrayBuffer, ifMatch?: string | null, itemId?: string
+	): Promise<OneDriveItem> {
 		logger.debug('Using simple upload for small file');
 
 		try {
-			const apiPath = this.client.buildEndpoint(filePath, 'content');
-			const url = `${GRAPH_API_ENDPOINT}${apiPath}`;
+			const apiPath = itemId ? `${this.client.getItemEndpoint(itemId)}/content` : this.client.buildEndpoint(filePath, 'content');
+			const conflictQuery = ifMatch === null ? '?@microsoft.graph.conflictBehavior=fail' : '';
+			const url = `${GRAPH_API_ENDPOINT}${apiPath}${conflictQuery}`;
 
 			return await retryWithBackoff<OneDriveItem>(async () => {
 				// Fetch a fresh token on every attempt so a mid-retry token
@@ -81,6 +86,8 @@ export class ChunkUploader {
 					headers: {
 						Authorization: 'Bearer ' + token,
 						'Content-Type': 'application/octet-stream',
+						...(ifMatch && { 'If-Match': ifMatch }),
+						...(ifMatch === null && { 'If-None-Match': '*' }),
 					},
 					body: content,
 					throw: false,
@@ -104,7 +111,9 @@ export class ChunkUploader {
 	private async uploadLargeFile(
 		filePath: string,
 		content: ArrayBuffer,
-		onProgress?: (uploaded: number, total: number) => void
+		onProgress?: (uploaded: number, total: number) => void,
+		ifMatch?: string | null,
+		itemId?: string
 	): Promise<OneDriveItem> {
 		const fileSize = content.byteLength;
 		const chunkSize = calculateChunkSize(fileSize);
@@ -112,7 +121,7 @@ export class ChunkUploader {
 		logger.debug('Using chunked upload', { fileSize, chunkSize });
 
 		// Step 1: Create upload session
-		const session = await this.createUploadSession(filePath);
+		const session = await this.createUploadSession(filePath, ifMatch, itemId);
 
 		// Step 2: Upload chunks sequentially (Graph requires in-order ranges).
 		// If a chunk fails after its retries, consult the session's
@@ -131,7 +140,7 @@ export class ChunkUploader {
 			try {
 				result = await this.uploadChunk(session.uploadUrl, chunk, position, end - 1, fileSize);
 			} catch (error) {
-				if (resumesLeft <= 0) {
+				if ([409, 412].includes(extractStatusCode(error) ?? 0) || resumesLeft <= 0) {
 					throw error;
 				}
 				resumesLeft--;
@@ -173,20 +182,27 @@ export class ChunkUploader {
 	/**
 	 * Create an upload session
 	 */
-	private async createUploadSession(filePath: string): Promise<OneDriveUploadSession> {
+	private async createUploadSession(
+		filePath: string, ifMatch?: string | null, itemId?: string
+	): Promise<OneDriveUploadSession> {
 		logger.debug('Creating upload session for:', filePath);
 
 		try {
 			const graphClient = this.client.getClient();
-			const apiPath = this.client.buildEndpoint(filePath, 'createUploadSession');
+			const apiPath = itemId
+				? `${this.client.getItemEndpoint(itemId)}/createUploadSession`
+				: this.client.buildEndpoint(filePath, 'createUploadSession');
 
-			return await retryWithBackoff<OneDriveUploadSession>(() =>
-				graphClient.api(apiPath).post({
+			return await retryWithBackoff<OneDriveUploadSession>(() => {
+				const request = graphClient.api(apiPath);
+				if (ifMatch) request.header('If-Match', ifMatch);
+				if (ifMatch === null) request.header('If-None-Match', '*');
+				return request.post({
 					item: {
-						'@microsoft.graph.conflictBehavior': 'replace',
+						'@microsoft.graph.conflictBehavior': ifMatch === null ? 'fail' : 'replace',
 					},
-				}) as Promise<OneDriveUploadSession>
-			);
+				}) as Promise<OneDriveUploadSession>;
+			});
 		} catch (error) {
 			logger.error('Failed to create upload session:', error);
 			throw wrapOneDriveError('Failed to create upload session', error);

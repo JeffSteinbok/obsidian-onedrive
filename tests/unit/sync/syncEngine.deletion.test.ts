@@ -441,6 +441,7 @@ describe('SyncEngine deletion permutations', () => {
 			size: 10,
 			remoteModifiedTime: 2,
 			oneDriveId: 'config-id',
+			remoteETag: '"config-v1"',
 		});
 		mockEventManager.getDirtyFiles.mockReturnValue([
 			{ path: configPath, type: LocalChangeType.MODIFY },

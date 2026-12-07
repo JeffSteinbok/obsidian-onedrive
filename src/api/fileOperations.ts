@@ -37,18 +37,20 @@ export class FileOperations {
 	async uploadFile(
 		remotePath: string,
 		content: ArrayBuffer,
-		onProgress?: (uploaded: number, total: number) => void
+		onProgress?: (uploaded: number, total: number) => void,
+		ifMatch?: string | null,
+		itemId?: string
 	): Promise<OneDriveItem> {
 		logger.debug('Uploading file:', remotePath);
 
 		// Skip folder checks if experimental setting is enabled (default: ON)
 		// OneDrive auto-creates parent folders on PUT, so this is safe
-		if (!this.skipFolderChecks()) {
+		if (!itemId && !this.skipFolderChecks()) {
 			await this.ensureParentFolder(remotePath);
 		}
 
 		// Upload file
-		return this.chunkUploader.uploadFile(remotePath, content, onProgress);
+		return this.chunkUploader.uploadFile(remotePath, content, onProgress, ifMatch, itemId);
 	}
 
 	/**
