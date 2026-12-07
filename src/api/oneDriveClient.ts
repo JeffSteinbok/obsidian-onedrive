@@ -58,7 +58,7 @@ type GraphUserResponse = Pick<OneDriveUser, 'id' | 'displayName' | 'mail' | 'use
 export class OneDriveClient {
 	private client: Client;
 	private authProvider: OneDriveAuthProvider;
-	private accessMode: OneDriveAccessMode;
+	private readonly accessMode: OneDriveAccessMode;
 
 	// Shared/mounted folder support
 	private remoteDriveId?: string;
@@ -82,7 +82,7 @@ export class OneDriveClient {
 	}
 
 	/**
-	 * Configure the client for a shared/mounted folder on a different drive.
+	 * Configure a Full Access client for a shared/mounted folder on a different drive.
 	 *
 	 * @param driveId  - The remote drive ID (owner's drive)
 	 * @param itemId   - The item ID of the shared root folder on that drive
@@ -91,6 +91,10 @@ export class OneDriveClient {
 	 *                       (empty string when the vault IS the shared root)
 	 */
 	setRemoteDrive(driveId: string, itemId: string, rootName: string, relativePath = ''): void {
+		if (this.accessMode !== OneDriveAccessMode.FULL_ACCESS) {
+			throw new Error('Shared drives require Full Access mode');
+		}
+
 		this.remoteDriveId = driveId;
 		this.remoteItemId = itemId;
 		this.remoteRootName = rootName;
