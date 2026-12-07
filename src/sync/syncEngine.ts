@@ -1862,10 +1862,17 @@ export class SyncEngine {
 						restoreDeletedFile: true,
 					});
 				} else if (knownState?.oneDriveId) {
+					const verifiedETag = remoteItem?.file && !remoteItem.deleted ? remoteItem.eTag : undefined;
+					const deleteRemoteETag = verifiedETag || knownState.deleteRemoteETag;
+					if (verifiedETag && verifiedETag !== knownState.deleteRemoteETag) {
+						// Keep the precondition after checkpointing, even when the next delta is empty.
+						this.stateManager.setFileState(change.path, { ...knownState, deleteRemoteETag });
+					}
 					operations.push({
 						path: change.path,
 						direction: SyncDirection.DELETE_REMOTE,
 						deleteRemoteId: knownState.oneDriveId,
+						deleteRemoteETag,
 					});
 				}
 				continue;
@@ -2225,7 +2232,11 @@ export class SyncEngine {
 
 		try {
 			if (operation.direction === SyncDirection.DELETE_REMOTE) {
-				await this.fileOps.deleteFile(operation.deleteRemoteId);
+				if (operation.deleteRemoteETag) {
+					await this.fileOps.deleteFile(operation.deleteRemoteId, operation.deleteRemoteETag);
+				} else {
+					await this.fileOps.deleteFile(operation.deleteRemoteId);
+				}
 				fileStates.removeFileState(operation.path);
 				logger.debug(`Deleted remote ${operation.path}`);
 			} else if (operation.direction === SyncDirection.UPLOAD) {

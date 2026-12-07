@@ -38,6 +38,7 @@ export interface StoredTokens {
 export interface OneDriveItem {
 	id: string;
 	name: string;
+	eTag?: string;
 	size?: number;
 	folder?: {
 		childCount: number;
@@ -130,6 +131,8 @@ export interface FileState {
 	remoteModifiedTime: number;
 	oneDriveId?: string;
 	localContentHash?: string; // hex hash of local content, used to confirm mtime-only changes
+	/** Verified OneDrive version retained for a local delete retry. */
+	deleteRemoteETag?: string;
 }
 
 export enum LocalChangeType {
@@ -172,7 +175,7 @@ export type ReconcileOperation = { path: string } & (
 export type SyncOperation = {
 	path: string;
 } & (
-	| { direction: SyncDirection.DELETE_REMOTE; deleteRemoteId: string }
+	| { direction: SyncDirection.DELETE_REMOTE; deleteRemoteId: string; deleteRemoteETag?: string }
 	| { direction: Exclude<SyncDirection, SyncDirection.DELETE_REMOTE>; deleteRemoteId?: never }
 ) & {
 	localState?: FileState;

@@ -1412,6 +1412,48 @@ describe('SyncEngine', () => {
 		}
 	});
 
+	it('keeps the verified version on delete retries when the next delta is empty', async () => {
+		const path = 'notes/test.md';
+		const eTag = '"remote-id,1"';
+		stateManager.setLastSyncTime(Date.now());
+		stateManager.setDeltaLink('delta-link-1', true);
+		stateManager.setFileState(path, {
+			path,
+			localMtime: 50,
+			remoteHash: 'known-hash',
+			size: 10,
+			remoteModifiedTime: 100,
+			oneDriveId: 'remote-id',
+		});
+		mockEventManager.getDirtyFiles.mockReturnValue([{ path, type: LocalChangeType.DELETE }]);
+		mockClient.getDelta.mockResolvedValue({
+			items: [makeRemoteFile(path, {
+				id: 'remote-id',
+				eTag,
+				file: { mimeType: 'text/plain', hashes: { quickXorHash: 'known-hash' } },
+			})],
+			deltaLink: 'delta-link-2',
+		});
+		mockFileOps.deleteFile.mockImplementation(async (_id: string, ifMatch?: string) => {
+			if (ifMatch === eTag) throw Object.assign(new Error('Version changed'), { statusCode: 412 });
+		});
+
+		await syncEngine.performSync();
+
+		expect(mockFileOps.deleteFile).toHaveBeenCalledExactlyOnceWith('remote-id', eTag);
+		expect(stateManager.getFileState(path)?.oneDriveId).toBe('remote-id');
+		expect(stateManager.getFileState(path)?.deleteRemoteETag).toBe(eTag);
+
+		stateManager.loadState(JSON.parse(JSON.stringify(stateManager.prepareForSave())));
+		mockClient.getDelta.mockResolvedValue({ items: [], deltaLink: 'delta-link-3' });
+		await syncEngine.performSync();
+
+		expect(mockFileOps.deleteFile.mock.calls).toEqual([['remote-id', eTag], ['remote-id', eTag]]);
+		expect(stateManager.getFileState(path)?.oneDriveId).toBe('remote-id');
+		expect(mockFileOps.uploadFile).not.toHaveBeenCalled();
+		expect(mockApp.vault.adapter.writeBinary).not.toHaveBeenCalled();
+	});
+
 	it('keeps the remote edit pending if the deleted file reappears during download', async () => {
 		const path = 'notes/test.md';
 		stateManager.setLastSyncTime(Date.now());
