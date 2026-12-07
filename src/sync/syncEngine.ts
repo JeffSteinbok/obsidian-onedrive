@@ -2689,12 +2689,10 @@ export class SyncEngine {
 				await this.queueConflict(operation);
 			}
 		} catch (error) {
-			if (
-				!(
-					error instanceof RemoteDeleteVersionChangedError ||
-					error instanceof TransferVersionChangedError
-				)
-			) {
+			if (!(
+				error instanceof RemoteDeleteVersionChangedError ||
+				error instanceof TransferVersionChangedError
+			)) {
 				logger.error(`Failed to execute operation for ${operation.path}:`, error);
 			}
 			throw error;

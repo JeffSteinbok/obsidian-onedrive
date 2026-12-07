@@ -2327,7 +2327,8 @@ describe('SyncEngine', () => {
 	);
 
 	it('filters deeply nested .obsidian paths from remote changes', async () => {
-		stateManager.setLastSyncTime(Date.now());
+		const lastSyncTime = 1_000;
+		stateManager.setLastSyncTime(lastSyncTime);
 		// .syncIgnore is empty; .obsidian/** exclusion is built-in
 		mockApp.vault.adapter.read.mockResolvedValue('');
 		mockClient.getDelta.mockResolvedValue({
@@ -2338,7 +2339,9 @@ describe('SyncEngine', () => {
 			],
 			deltaLink: 'delta-link-3',
 		});
-		mockApp.vault.getAbstractFileByPath.mockReturnValue(makeTFile('notes/keep.md', 10, Date.now()));
+		mockApp.vault.getAbstractFileByPath.mockReturnValue(
+			makeTFile('notes/keep.md', 10, lastSyncTime)
+		);
 
 		await syncEngine.performSync();
 
