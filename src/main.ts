@@ -109,6 +109,7 @@ export default class OneDriveSyncPlugin extends Plugin {
 	private conflictResolver: ConflictResolver;
 	private conflictQueue?: ConflictQueue;
 	private eventManager?: EventManager;
+	private periodicSyncInterval?: number; // Undefined until periodic sync is configured for this manager.
 
 	// Sync state
 	private isSyncing = false;
@@ -306,7 +307,7 @@ export default class OneDriveSyncPlugin extends Plugin {
 			// and schedule the deferred startup sync.
 			if (this.eventManager && this.isSyncConfigured()) {
 				this.eventManager.startListening();
-				this.eventManager.startPeriodicSync(this.settings.syncInterval || 0);
+				this.startPeriodicSync(this.eventManager);
 			}
 
 			if (this.settings.startupSyncDelay > 0 && this.isSyncConfigured()) {
@@ -332,6 +333,7 @@ export default class OneDriveSyncPlugin extends Plugin {
 			this.eventManager.stopListening();
 		}
 
+		this.periodicSyncInterval = undefined;
 		logger.info('OneDrive Sync plugin unloaded');
 	}
 
@@ -389,6 +391,7 @@ export default class OneDriveSyncPlugin extends Plugin {
 			// Initialize event manager — listening starts after initial sync.
 			// Pass syncOnFileChange and the change delay via constructor so they are correct from
 			// the moment the EventManager is constructed, before startListening().
+			this.periodicSyncInterval = undefined;
 			this.eventManager = new EventManager(
 				this.app,
 				async () => {
@@ -606,6 +609,7 @@ export default class OneDriveSyncPlugin extends Plugin {
 		this.fileOps = undefined;
 		this.syncEngine = undefined;
 		this.eventManager = undefined;
+		this.periodicSyncInterval = undefined;
 
 		await this.saveSettings();
 		this.updateStatusBar();
@@ -690,7 +694,7 @@ export default class OneDriveSyncPlugin extends Plugin {
 			// Start event listeners and periodic sync (not started in onload when no tokens exist)
 			if (this.eventManager && this.isSyncConfigured()) {
 				this.eventManager.startListening();
-				this.eventManager.startPeriodicSync(this.settings.syncInterval || 0);
+				this.startPeriodicSync(this.eventManager);
 			} else if (!this.isSyncConfigured()) {
 				// Whatever the access mode, nothing will ever sync until a target
 				// is chosen — say so rather than reporting a bare success.
@@ -747,6 +751,7 @@ export default class OneDriveSyncPlugin extends Plugin {
 		this.fileOps = undefined;
 		this.syncEngine = undefined;
 		this.eventManager = undefined;
+		this.periodicSyncInterval = undefined;
 
 		// Save settings
 		await this.saveSettings();
@@ -993,7 +998,7 @@ export default class OneDriveSyncPlugin extends Plugin {
 
 			if (this.eventManager && this.isSyncConfigured()) {
 				this.eventManager.startListening();
-				this.eventManager.startPeriodicSync(this.settings.syncInterval || 0);
+				this.startPeriodicSync(this.eventManager);
 			}
 		}
 
@@ -1043,7 +1048,7 @@ export default class OneDriveSyncPlugin extends Plugin {
 
 			if (this.eventManager && this.isSyncConfigured()) {
 				this.eventManager.startListening();
-				this.eventManager.startPeriodicSync(this.settings.syncInterval || 0);
+				this.startPeriodicSync(this.eventManager);
 			}
 		}
 
@@ -1552,10 +1557,18 @@ export default class OneDriveSyncPlugin extends Plugin {
 			this.conflictResolver.setStrategy(this.settings.conflictResolution);
 		}
 
-		// Update event manager sync-on-file-change setting
+		// Apply sync timing settings to the event manager
 		if (this.eventManager) {
 			this.eventManager.setSyncOnFileChange(this.settings.syncOnFileChange ?? true);
 			this.eventManager.setFileChangeSyncDelay(this.getFileChangeSyncDelayMs());
+			if (
+				this.periodicSyncInterval !== undefined &&
+				this.periodicSyncInterval !== (this.settings.syncInterval || 0) &&
+				this.tokenStorage.hasTokens() &&
+				this.isSyncConfigured()
+			) {
+				this.startPeriodicSync(this.eventManager);
+			}
 		}
 
 		// Update logger level if changed
@@ -1569,6 +1582,12 @@ export default class OneDriveSyncPlugin extends Plugin {
 
 		await this.saveData(this.settings);
 		this.lastSavedSettings = serializedSettings;
+	}
+
+	private startPeriodicSync(eventManager: EventManager): void {
+		const interval = this.settings.syncInterval || 0;
+		eventManager.startPeriodicSync(interval);
+		this.periodicSyncInterval = interval;
 	}
 
 	private getFileChangeSyncDelayMs(): number {

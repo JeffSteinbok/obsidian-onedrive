@@ -20,6 +20,7 @@ import {
 	OneDriveItem,
 	ExperimentalSettings,
 	DEFAULT_EXPERIMENTAL_SETTINGS,
+	DEFAULT_SETTINGS,
 } from '../types';
 import { DEFAULT_ONEDRIVE_CLIENT_ID } from '../constants';
 import { FolderBrowserModal, FolderSelection } from './folderBrowserModal';
@@ -886,7 +887,7 @@ export class OneDriveSettingTab extends PluginSettingTab {
 					.setIcon('reset')
 					.setTooltip(t('settings.sync.automaticInterval.resetTooltip'))
 					.onClick(async () => {
-						this.plugin.settings.syncInterval = 0;
+						this.plugin.settings.syncInterval = DEFAULT_SETTINGS.syncInterval;
 						await this.plugin.saveSettings();
 						this.refreshSettingsUi();
 					})
@@ -1221,7 +1222,7 @@ export class OneDriveSettingTab extends PluginSettingTab {
 					.setIcon('reset')
 					.setTooltip(t('settings.sync.automaticInterval.resetTooltip'))
 					.onClick(async () => {
-						this.plugin.settings.syncInterval = 0;
+						this.plugin.settings.syncInterval = DEFAULT_SETTINGS.syncInterval;
 						await this.plugin.saveSettings();
 						this.renderSettings();
 					})

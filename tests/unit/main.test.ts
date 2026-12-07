@@ -1151,4 +1151,48 @@ describe('OneDriveSyncPlugin', () => {
 		expect(mocks.eventManager.setFileChangeSyncDelay).toHaveBeenLastCalledWith(10000);
 	});
 
+	it('reschedules periodic sync only when its interval changes', async () => {
+		mocks.tokenStorage.hasTokens.mockReturnValue(true);
+		(plugin as any).loadData = vi.fn().mockResolvedValue({
+			accessMode: OneDriveAccessMode.APP_FOLDER,
+			appFolderSubpathConfirmed: true,
+		});
+
+		await plugin.onload();
+		await vi.waitFor(() => expect((plugin as any).isInitializing).toBe(false));
+		expect(mocks.eventManager.startPeriodicSync).toHaveBeenCalledExactlyOnceWith(
+			DEFAULT_SETTINGS.syncInterval
+		);
+
+		plugin.settings.fileChangeSyncDelay = 10;
+		await plugin.saveSettings();
+		expect(mocks.eventManager.startPeriodicSync).toHaveBeenCalledTimes(1);
+
+		for (const interval of [10, 0, 15]) {
+			plugin.settings.syncInterval = interval;
+			await plugin.saveSettings();
+		}
+
+		expect(mocks.eventManager.startPeriodicSync.mock.calls).toEqual([
+			[DEFAULT_SETTINGS.syncInterval],
+			[10],
+			[0],
+			[15],
+		]);
+	});
+
+	it('does not start periodic sync when the sync folder is unconfigured', async () => {
+		mocks.tokenStorage.hasTokens.mockReturnValue(true);
+		(plugin as any).loadData = vi.fn().mockResolvedValue({
+			accessMode: OneDriveAccessMode.APP_FOLDER,
+			appFolderSubpathConfirmed: false,
+		});
+
+		await plugin.onload();
+		await vi.waitFor(() => expect((plugin as any).isInitializing).toBe(false));
+		plugin.settings.syncInterval = 10;
+		await plugin.saveSettings();
+
+		expect(mocks.eventManager.startPeriodicSync).not.toHaveBeenCalled();
+	});
 });
