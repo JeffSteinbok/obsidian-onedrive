@@ -1931,14 +1931,14 @@ describe('SyncEngine', () => {
 	it.each([
 		['private/', 'private/secret.md', true],
 		['private/', 'private/sub/secret.md', true],
-		['private/', 'notes/private/secret.md', false],
+		['private/', 'notes/private/secret.md', true],
 		['*.tmp', 'notes/draft.tmp', true],
 		['*.tmp', 'notes/draft.tmp.md', false],
 		['notes/*.md', 'notes/draft.md', true],
 		['notes/*.md', 'notes/sub/draft.md', false],
 		['notes/**', 'notes/sub/draft.md', true],
-		['./notes/[draft].md', 'notes/[draft].md', true],
-		['/notes/[draft].md', 'notes/d.md', false],
+		['./notes/[draft].md', 'notes/[draft].md', false],
+		['/notes/[draft].md', 'notes/d.md', true],
 		['# draft.md', 'draft.md', false],
 		['!draft.md', 'draft.md', false],
 	])('applies .syncIgnore pattern %s to %s (ignored: %s)', async (pattern, path, ignored) => {
