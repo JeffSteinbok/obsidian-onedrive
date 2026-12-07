@@ -32,14 +32,11 @@ export async function ensureSelfInCommunityPluginsList(
 		let list: string[] = [];
 		if (await adapter.exists(communityPluginsListPath)) {
 			const raw = await adapter.read(communityPluginsListPath);
-			try {
-				const parsed = JSON.parse(raw) as unknown;
-				if (Array.isArray(parsed)) {
-					list = parsed.filter((item): item is string => typeof item === 'string');
-				}
-			} catch {
-				log.warn(`community-plugins.json is malformed; rewriting with just ${pluginId}`);
+			const parsed = JSON.parse(raw) as unknown;
+			if (!Array.isArray(parsed)) {
+				throw new TypeError('Expected community-plugins.json to contain an array');
 			}
+			list = parsed.filter((item): item is string => typeof item === 'string');
 		}
 
 		if (list.includes(pluginId)) {
