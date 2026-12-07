@@ -3979,177 +3979,7 @@ export class SyncEngine {
 	 * modal used by normal sync.
 	 */
 	async reconcileFromCloud(): Promise<ReconcileResult> {
-		return this.withReconcileScopeSnapshot(() => this.runReconcileFromCloud());
-	}
-
-	private async runReconcileFromCloud(): Promise<ReconcileResult> {
-		logger.info('Starting reconcile-from-cloud operation');
-		const progress = (msg: string | undefined) => {
-			try {
-				this.onProgress?.(msg);
-			} catch {
-				// progress reporting must never break sync
-			}
-		};
-
-		try {
-			progress(t('progress.listingCloud'));
-			new Notice(t('notices.reconcile.listing'), 6000);
-			const ignoreMatchers = await this.loadIgnoreMatchers();
-
-			// 1. Enumerate the entire remote vault. listAllItems recurses
-			// /children — it returns files AND folders. We only want files
-			// for diffing.
-			const allRemoteItems = await this.oneDriveClient.listAllItems(this.remoteRoot);
-			logger.info(`Reconcile: enumerated ${allRemoteItems.length} remote items`);
-
-			// 2. Build vaultPath -> OneDriveItem map for everything we'd sync.
-			const remoteFiles = new Map<string, OneDriveItem>();
-			for (const item of allRemoteItems) {
-				const vaultPath = this.remotePathToVaultPath(item);
-				if (!vaultPath) continue;
-				if (item.folder) continue;
-				if (!this.shouldSyncPath(vaultPath)) continue;
-				if (this.shouldIgnorePath(vaultPath, ignoreMatchers)) continue;
-				remoteFiles.set(vaultPath, item);
-			}
-
-			const localByPath = await this.gatherReconcileLocalFiles(remoteFiles, ignoreMatchers);
-
-			// 4. Plan operations and tracked-state updates.
-			const matchingFileStates = new Map<string, FileState>();
-			const operations: ReconcileOperation[] = [];
-			const localOnly: string[] = [];
-			const remoteOnly: string[] = [];
-			const sizeMismatch: string[] = [];
-
-			for (const [path] of localByPath) {
-				if (!remoteFiles.has(path)) {
-					localOnly.push(path);
-					// Encoded as a remote→local delete (download direction, no remoteState).
-					operations.push({
-						path,
-						direction: SyncDirection.DOWNLOAD,
-						remoteState: undefined,
-					});
-				}
-			}
-
-			for (const [path, item] of remoteFiles) {
-				const local = localByPath.get(path);
-				if (!local) {
-					remoteOnly.push(path);
-					operations.push({
-						path,
-						direction: SyncDirection.DOWNLOAD,
-						expectedLocalStat: null,
-						remoteState: this.itemToFileState(item),
-					});
-				} else {
-					const remoteSize = item.size || 0;
-					// Same-size files are verified via sha1 when the remote item
-					// carries a hash; without one we assume same content.
-					const contentMatches =
-						local.size === remoteSize ? await this.localContentMatchesRemote(path, item) : false;
-					if (contentMatches === false) {
-						sizeMismatch.push(path);
-						operations.push({
-							path,
-							direction: SyncDirection.DOWNLOAD,
-							expectedLocalStat: local,
-							remoteState: this.itemToFileState(item),
-						});
-					} else {
-						// Stage the state refresh for files that match or lack a comparable hash.
-						matchingFileStates.set(path, this.itemToFileState(item));
-					}
-				}
-			}
-
-			logger.info(
-				`Reconcile plan: ${operations.length} operations ` +
-					`(localOnly=${localOnly.length} deletes, remoteOnly=${remoteOnly.length} downloads, sizeMismatch=${sizeMismatch.length} re-downloads)`
-			);
-
-			// Confirm the complete plan before applying file or tracked-state changes.
-			if (operations.length > 0 && this.largeDeleteWarningHandler) {
-				const decision = await this.largeDeleteWarningHandler({
-					localDeleteCount: localOnly.length,
-					remoteDeleteCount: 0,
-					sampleLocalDeletes: localOnly.slice(0, 10),
-					sampleRemoteDeletes: [],
-					reconcile: {
-						direction: 'from-cloud',
-						addCount: remoteOnly.length,
-						replaceCount: sizeMismatch.length,
-						sampleAdds: remoteOnly.slice(0, 10),
-						sampleReplacements: sizeMismatch.slice(0, 10),
-					},
-				});
-				if (decision !== 'proceed') {
-					logger.info(`Reconcile cancelled by user (${operations.length} ops aborted)`);
-					new Notice(t('notices.reconcile.cancelled'));
-					return 'cancelled';
-				}
-			}
-
-			const failed = await this.executeReconcileOperations(
-				operations,
-				matchingFileStates,
-				remoteFiles,
-				progress
-			);
-			if (failed > 0) {
-				throw new Error(`Reconcile failed for ${failed} operation(s)`);
-			}
-			if (operations.length === 0) {
-				logger.info('Reconcile: nothing to do');
-				new Notice(t('notices.reconcile.alreadyInSync'));
-				return 'completed';
-			}
-
-			// 7. Local file event listeners may have queued dirty entries while
-			// we were downloading. Clear them — we just authoritatively synced
-			// from cloud, anything pending is stale.
-			this.eventManager.clearDirtyFiles();
-
-			// 8. Advance delta cursors so the next normal sync starts clean.
-			progress(t('progress.advancingDeltaCursor'));
-			try {
-				const shouldSyncObsidianScope = this.hasConfigScope();
-				// The two delta streams are independent — fetch them in parallel
-				const [newDelta, newObs] = await Promise.all([
-					this.oneDriveClient.getDelta(undefined, this.remoteRoot),
-					shouldSyncObsidianScope
-						? this.oneDriveClient.getDelta(undefined, this.remoteRoot, this.configDir)
-						: Promise.resolve(undefined),
-				]);
-				this.stateManager.setDeltaLink(newDelta.deltaLink, true);
-				if (newObs) {
-					this.stateManager.setObsidianDeltaLink(newObs.deltaLink);
-				}
-			} catch (error) {
-				logger.warn(
-					'Reconcile: failed to advance delta cursor; next sync will re-enumerate via delta:',
-					error
-				);
-			}
-
-			this.stateManager.setLastSyncTime(Date.now());
-			logger.info(`Reconcile from cloud complete: ${operations.length} operations executed`);
-			new Notice(
-				t('notices.reconcile.complete', {
-					downloaded: remoteOnly.length,
-					deleted: localOnly.length,
-					refreshed: sizeMismatch.length,
-				})
-			);
-			return 'completed';
-		} catch (error) {
-			logger.error('Reconcile from cloud failed:', error);
-			new Notice(t('notices.reconcile.failed', { message: String(error) }));
-			throw error;
-		}
+		return this.withReconcileScopeSnapshot(() => this.runReconcile('from-cloud'));
 	}
 
 	/**
@@ -4165,11 +3995,15 @@ export class SyncEngine {
 	 * large-delete confirmation modal used by normal sync.
 	 */
 	async reconcileToCloud(): Promise<ReconcileResult> {
-		return this.withReconcileScopeSnapshot(() => this.runReconcileToCloud());
+		return this.withReconcileScopeSnapshot(() => this.runReconcile('to-cloud'));
 	}
 
-	private async runReconcileToCloud(): Promise<ReconcileResult> {
-		logger.info('Starting reconcile-to-cloud operation');
+	private async runReconcile(direction: 'from-cloud' | 'to-cloud'): Promise<ReconcileResult> {
+		const fromCloud = direction === 'from-cloud';
+		const noticeKey = fromCloud ? 'notices.reconcile' : 'notices.reconcileToCloud';
+		const logPrefix = fromCloud ? 'Reconcile' : 'Reconcile-to-cloud';
+		const operationName = fromCloud ? 'Reconcile from cloud' : 'Reconcile to cloud';
+		logger.info(`Starting reconcile-${direction} operation`);
 		const progress = (msg: string | undefined) => {
 			try {
 				this.onProgress?.(msg);
@@ -4180,16 +4014,16 @@ export class SyncEngine {
 
 		try {
 			progress(t('progress.listingCloud'));
-			new Notice(t('notices.reconcileToCloud.listing'), 6000);
+			new Notice(t(`${noticeKey}.listing`), 6000);
 			const ignoreMatchers = await this.loadIgnoreMatchers();
 
-			// 1. Enumerate the entire remote vault. listAllItems recurses
+			// Enumerate the entire remote vault. listAllItems recurses
 			// /children — it returns files AND folders. We only want files
 			// for diffing.
 			const allRemoteItems = await this.oneDriveClient.listAllItems(this.remoteRoot);
-			logger.info(`Reconcile-to-cloud: enumerated ${allRemoteItems.length} remote items`);
+			logger.info(`${logPrefix}: enumerated ${allRemoteItems.length} remote items`);
 
-			// 2. Build vaultPath -> OneDriveItem map for everything we'd sync.
+			// Build vaultPath -> OneDriveItem map for everything we'd sync.
 			const remoteFiles = new Map<string, OneDriveItem>();
 			for (const item of allRemoteItems) {
 				const vaultPath = this.remotePathToVaultPath(item);
@@ -4202,7 +4036,7 @@ export class SyncEngine {
 
 			const localByPath = await this.gatherReconcileLocalFiles(remoteFiles, ignoreMatchers);
 
-			// 4. Plan operations and tracked-state updates.
+			// Plan operations and tracked-state updates.
 			const matchingFileStates = new Map<string, FileState>();
 			const operations: ReconcileOperation[] = [];
 			const localOnly: string[] = [];
@@ -4212,11 +4046,11 @@ export class SyncEngine {
 			for (const [path] of localByPath) {
 				if (!remoteFiles.has(path)) {
 					localOnly.push(path);
-					// Local-only file — upload it.
-					operations.push({
-						path,
-						direction: SyncDirection.UPLOAD,
-					});
+					operations.push(
+						fromCloud
+							? { path, direction: SyncDirection.DOWNLOAD, remoteState: undefined }
+							: { path, direction: SyncDirection.UPLOAD }
+					);
 				}
 			}
 
@@ -4224,12 +4058,16 @@ export class SyncEngine {
 				const local = localByPath.get(path);
 				if (!local) {
 					remoteOnly.push(path);
-					// Remote-only file — delete it from the cloud.
-					operations.push({
-						path,
-						direction: SyncDirection.DELETE_REMOTE,
-						deleteRemoteId: item.id,
-					});
+					operations.push(
+						fromCloud
+							? {
+									path,
+									direction: SyncDirection.DOWNLOAD,
+									expectedLocalStat: null,
+									remoteState: this.itemToFileState(item),
+								}
+							: { path, direction: SyncDirection.DELETE_REMOTE, deleteRemoteId: item.id }
+					);
 				} else {
 					const remoteSize = item.size || 0;
 					// Same-size files are verified via sha1 when the remote item
@@ -4238,11 +4076,16 @@ export class SyncEngine {
 						local.size === remoteSize ? await this.localContentMatchesRemote(path, item) : false;
 					if (contentMatches === false) {
 						sizeMismatch.push(path);
-						operations.push({
-							path,
-							direction: SyncDirection.UPLOAD,
-							remoteState: this.itemToFileState(item),
-						});
+						operations.push(
+							fromCloud
+								? {
+										path,
+										direction: SyncDirection.DOWNLOAD,
+										expectedLocalStat: local,
+										remoteState: this.itemToFileState(item),
+									}
+								: { path, direction: SyncDirection.UPLOAD, remoteState: this.itemToFileState(item) }
+						);
 					} else {
 						// Stage the state refresh for files that match or lack a comparable hash.
 						matchingFileStates.set(path, this.itemToFileState(item));
@@ -4251,28 +4094,31 @@ export class SyncEngine {
 			}
 
 			logger.info(
-				`Reconcile-to-cloud plan: ${operations.length} operations ` +
-					`(localOnly=${localOnly.length} uploads, remoteOnly=${remoteOnly.length} deletes, sizeMismatch=${sizeMismatch.length} re-uploads)`
+				`${logPrefix} plan: ${operations.length} operations ` +
+					(fromCloud
+						? `(localOnly=${localOnly.length} deletes, remoteOnly=${remoteOnly.length} downloads, sizeMismatch=${sizeMismatch.length} re-downloads)`
+						: `(localOnly=${localOnly.length} uploads, remoteOnly=${remoteOnly.length} deletes, sizeMismatch=${sizeMismatch.length} re-uploads)`)
 			);
 
 			// Confirm the complete plan before applying file or tracked-state changes.
 			if (operations.length > 0 && this.largeDeleteWarningHandler) {
+				const adds = fromCloud ? remoteOnly : localOnly;
 				const decision = await this.largeDeleteWarningHandler({
-					localDeleteCount: 0,
-					remoteDeleteCount: remoteOnly.length,
-					sampleLocalDeletes: [],
-					sampleRemoteDeletes: remoteOnly.slice(0, 10),
+					localDeleteCount: fromCloud ? localOnly.length : 0,
+					remoteDeleteCount: fromCloud ? 0 : remoteOnly.length,
+					sampleLocalDeletes: fromCloud ? localOnly.slice(0, 10) : [],
+					sampleRemoteDeletes: fromCloud ? [] : remoteOnly.slice(0, 10),
 					reconcile: {
-						direction: 'to-cloud',
-						addCount: localOnly.length,
+						direction,
+						addCount: adds.length,
 						replaceCount: sizeMismatch.length,
-						sampleAdds: localOnly.slice(0, 10),
+						sampleAdds: adds.slice(0, 10),
 						sampleReplacements: sizeMismatch.slice(0, 10),
 					},
 				});
 				if (decision !== 'proceed') {
-					logger.info(`Reconcile-to-cloud cancelled by user (${operations.length} ops aborted)`);
-					new Notice(t('notices.reconcileToCloud.cancelled'));
+					logger.info(`${logPrefix} cancelled by user (${operations.length} ops aborted)`);
+					new Notice(t(`${noticeKey}.cancelled`));
 					return 'cancelled';
 				}
 			}
@@ -4284,20 +4130,19 @@ export class SyncEngine {
 				progress
 			);
 			if (failed > 0) {
-				throw new Error(`Reconcile-to-cloud failed for ${failed} operation(s)`);
+				throw new Error(`${logPrefix} failed for ${failed} operation(s)`);
 			}
 			if (operations.length === 0) {
-				logger.info('Reconcile-to-cloud: nothing to do');
-				new Notice(t('notices.reconcileToCloud.alreadyInSync'));
+				logger.info(`${logPrefix}: nothing to do`);
+				new Notice(t(`${noticeKey}.alreadyInSync`));
 				return 'completed';
 			}
 
-			// 7. Local file event listeners may have queued dirty entries while
-			// we were uploading. Clear them — we just authoritatively synced
-			// to cloud, anything pending is stale.
+			// File listeners may have queued dirty entries during transfers.
+			// The authoritative reconcile supersedes those entries.
 			this.eventManager.clearDirtyFiles();
 
-			// 8. Advance delta cursors so the next normal sync starts clean.
+			// Advance delta cursors so the next normal sync starts clean.
 			progress(t('progress.advancingDeltaCursor'));
 			try {
 				const shouldSyncObsidianScope = this.hasConfigScope();
@@ -4314,24 +4159,33 @@ export class SyncEngine {
 				}
 			} catch (error) {
 				logger.warn(
-					'Reconcile-to-cloud: failed to advance delta cursor; next sync will re-enumerate via delta:',
+					`${logPrefix}: failed to advance delta cursor; next sync will re-enumerate via delta:`,
 					error
 				);
 			}
 
 			this.stateManager.setLastSyncTime(Date.now());
-			logger.info(`Reconcile to cloud complete: ${operations.length} operations executed`);
+			logger.info(`${operationName} complete: ${operations.length} operations executed`);
 			new Notice(
-				t('notices.reconcileToCloud.complete', {
-					uploaded: localOnly.length,
-					deleted: remoteOnly.length,
-					refreshed: sizeMismatch.length,
-				})
+				t(
+					`${noticeKey}.complete`,
+					fromCloud
+						? {
+								downloaded: remoteOnly.length,
+								deleted: localOnly.length,
+								refreshed: sizeMismatch.length,
+							}
+						: {
+								uploaded: localOnly.length,
+								deleted: remoteOnly.length,
+								refreshed: sizeMismatch.length,
+							}
+				)
 			);
 			return 'completed';
 		} catch (error) {
-			logger.error('Reconcile to cloud failed:', error);
-			new Notice(t('notices.reconcileToCloud.failed', { message: String(error) }));
+			logger.error(`${operationName} failed:`, error);
+			new Notice(t(`${noticeKey}.failed`, { message: String(error) }));
 			throw error;
 		}
 	}

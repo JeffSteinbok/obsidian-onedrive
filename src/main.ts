@@ -1518,7 +1518,7 @@ export default class OneDriveSyncPlugin extends Plugin {
 	}
 
 	async resetSyncToken(): Promise<void> {
-		this.syncStateManager.clearDeltaLink();
+		this.syncStateManager.clearState();
 		await this.saveSettings();
 		new Notice(t('notices.sync.reset'));
 	}
