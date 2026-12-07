@@ -79,6 +79,7 @@ export const it = {
 			engineNotInitialized: 'Motore di sincronizzazione non inizializzato. Riconnetti.',
 			initializing: 'La sincronizzazione è ancora in fase di inizializzazione. Riprova tra poco.',
 			alreadyInProgress: 'Sincronizzazione già in corso',
+			resolveConflictsBeforeAccessModeChange: 'Risolvi i conflitti di sincronizzazione in sospeso prima di cambiare la modalità di accesso.',
 			failed: 'Sincronizzazione fallita: {{message}}',
 			folderSet: 'Cartella di sincronizzazione impostata su: {{path}}',
 			folderSetShared: 'Cartella di sincronizzazione impostata su: {{path}} (condivisa)',

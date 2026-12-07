@@ -366,15 +366,17 @@ export default class OneDriveSyncPlugin extends Plugin {
 
 		try {
 			// Initialize auth provider
+			const deviceCodeClient = this.deviceCodeClient;
 			const authProvider = new OneDriveAuthProvider(
 				this.tokenStorage,
-				this.deviceCodeClient,
+				deviceCodeClient,
 				async () => {
 					if (this.unloaded || this.authProvider !== authProvider) return;
 					// Re-authentication callback
 					new Notice(t('notices.auth.expired'));
 					await this.authenticate();
-				}
+				},
+				() => !this.unloaded && this.deviceCodeClient === deviceCodeClient
 			);
 
 			this.authProvider = authProvider;
@@ -388,6 +390,7 @@ export default class OneDriveSyncPlugin extends Plugin {
 
 			// Configure shared drive if previously selected
 			if (
+				this.settings.accessMode === OneDriveAccessMode.FULL_ACCESS &&
 				this.settings.remoteDriveId &&
 				this.settings.remoteItemId &&
 				this.settings.remoteRootName
@@ -639,10 +642,43 @@ export default class OneDriveSyncPlugin extends Plugin {
 	}
 
 	/**
+	 * Access modes use different OAuth scopes and sync locations.
+	 */
+	async onAccessModeChanged(mode: OneDriveAccessMode): Promise<void> {
+		if (mode === this.settings.accessMode || !this.beginFolderChange()) return;
+		try {
+			const conflictCount = this.conflictQueue?.count ?? this.settings.conflictQueue?.entries.length ?? 0;
+			if (conflictCount > 0) {
+				new Notice(t('notices.sync.resolveConflictsBeforeAccessModeChange'));
+				return;
+			}
+
+			this.deviceCodeClient?.cancelPolling();
+			this.deviceCodeClient = undefined;
+			this.stopSyncScheduling();
+
+			this.tokenStorage.clearTokens();
+			this.settings.tokens = undefined;
+			this.settings.connectedUser = undefined;
+			this.authProvider = undefined;
+			this.oneDriveClient = undefined;
+			this.fileOps = undefined;
+
+			this.settings.accessMode = mode;
+			this.syncStateManager.clearState();
+			this.resetDeviceSpecificSyncSettings();
+			await this.saveSettings();
+			this.updateStatusBar();
+		} finally {
+			this.isChangingFolder = false;
+		}
+	}
+
+	/**
 	 * Authenticate with OneDrive using Device Code Flow
 	 */
 	async authenticate(): Promise<void> {
-		if (this.unloaded) return;
+		if (this.unloaded || this.isChangingFolder) return;
 		let client: DeviceCodeFlowClient | undefined;
 		logger.info('Starting authentication flow');
 

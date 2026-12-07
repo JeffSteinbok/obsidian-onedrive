@@ -79,6 +79,7 @@ export const fr = {
 			engineNotInitialized: 'Moteur de synchronisation non initialisé. Veuillez vous reconnecter.',
 			initializing: 'La synchronisation est encore en cours d\'initialisation. Réessayez dans un instant.',
 			alreadyInProgress: 'Synchronisation déjà en cours',
+			resolveConflictsBeforeAccessModeChange: 'Résolvez les conflits de synchronisation en attente avant de changer le mode d’accès.',
 			failed: 'Synchronisation échouée: {{message}}',
 			folderSet: 'Dossier de synchronisation défini sur: {{path}}',
 			folderSetShared: 'Dossier de synchronisation défini sur: {{path}} (partagé)',

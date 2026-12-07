@@ -76,6 +76,7 @@ export const zhCn = {
 			engineNotInitialized: '同步引擎尚未初始化，请重新连接。',
 			initializing: '同步功能初始化中，请稍后再试。',
 			alreadyInProgress: '同步正在进行',
+			resolveConflictsBeforeAccessModeChange: '请先解决待处理的同步冲突，再更改访问模式。',
 			failed: '同步失败：{{message}}',
 			folderSet: '同步文件夹已设为：{{path}}',
 			folderSetShared: '同步文件夹已设为：{{path}}（共享）',

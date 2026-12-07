@@ -79,6 +79,7 @@ export const pt = {
 			engineNotInitialized: 'Motor de sincronização não inicializado. Por favor, reconecte.',
 			initializing: 'A sincronização ainda está inicializando. Tente novamente em instantes.',
 			alreadyInProgress: 'Sincronização já em andamento',
+			resolveConflictsBeforeAccessModeChange: 'Resolva os conflitos de sincronização pendentes antes de alterar o modo de acesso.',
 			failed: 'Sincronização falhou: {{message}}',
 			folderSet: 'Pasta de sincronização definida como: {{path}}',
 			folderSetShared: 'Pasta de sincronização definida como: {{path}} (compartilhada)',

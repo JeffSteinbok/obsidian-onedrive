@@ -72,6 +72,7 @@ interface OneDrivePlugin extends Plugin {
 		relativePathInShared?: string
 	): Promise<OneDriveItem[]>;
 	listAppFoldersForPicker(path: string): Promise<OneDriveItem[]>;
+	onAccessModeChanged(mode: OneDriveAccessMode): Promise<void>;
 	onRemoteFolderChanged(selection: FolderSelection): Promise<void>;
 	onAppFolderSubpathChanged(subpath: string): Promise<void>;
 	getSyncStatusInfo(): SyncStatusInfo;
@@ -742,8 +743,8 @@ export class OneDriveSettingTab extends PluginSettingTab {
 					.addOption(OneDriveAccessMode.FULL_ACCESS, t('settings.auth.accessMode.fullAccess'))
 					.setValue(this.plugin.settings.accessMode)
 					.onChange(async (value) => {
-						this.plugin.settings.accessMode = value as OneDriveAccessMode;
-						await this.plugin.saveSettings();
+						await this.plugin.onAccessModeChanged(value as OneDriveAccessMode);
+						dropdown.setValue(this.plugin.settings.accessMode);
 						this.refreshSettingsUi();
 					});
 			});
