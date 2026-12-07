@@ -374,12 +374,12 @@ export const es = {
 			},
 			reconcileFromCloud: {
 				name: 'Reconciliar desde la nube',
-				desc: 'Tratar la nube como autoritativa. Elimina archivos locales que ya no existen en OneDrive y descarga lo que falta. Usar cuando Reiniciar Token de Sincronización no ha limpiado archivos locales obsoletos. Destructivo — se requiere confirmación para eliminaciones masivas.',
+				desc: 'Tratar la nube como autoritativa. Elimina archivos locales que ya no existen en OneDrive y descarga lo que falta. Usar cuando Reiniciar Token de Sincronización no ha limpiado archivos locales obsoletos. Los cambios previstos requieren confirmación.',
 				button: 'Reconciliar desde la nube',
 			},
 			reconcileToCloud: {
 				name: 'Force upload local to cloud',
-				desc: 'Treat the local vault as authoritative. Uploads local files that differ from OneDrive and deletes remote files that no longer exist locally. Use to recover from cloud-side corruption or a bad sync. Destructive — confirmation required for large deletes.',
+				desc: 'Treat the local vault as authoritative. Uploads local files that differ from OneDrive and deletes remote files that no longer exist locally. Use to recover from cloud-side corruption or a bad sync. Planned changes require confirmation.',
 				button: 'Force upload local to cloud',
 			},
 			customClientId: {

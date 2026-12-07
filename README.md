@@ -107,7 +107,7 @@ Available via the command palette (`Ctrl/Cmd+P`):
 | "I have files that pre-date the plugin and they need to be in cloud" | **Reset sync token**     |
 | "Vault has cruft that doesn't exist in OneDrive — wipe it"           | **Reconcile from cloud** |
 
-**Reset sync token** makes the next run an upload-biased first sync. Local-only files in scope are uploaded to OneDrive. **Reconcile from cloud** treats OneDrive as authoritative for files in scope. It deletes local-only files, with a confirmation prompt for large deletes. Empty folders can remain after reconcile.
+**Reset sync token** makes the next run an upload-biased first sync. Local-only files in scope are uploaded to OneDrive. **Reconcile from cloud** treats OneDrive as authoritative for files in scope. It deletes local-only files after you confirm the planned changes. Empty folders can remain after reconcile.
 
 ### Files always excluded from sync
 

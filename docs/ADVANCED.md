@@ -92,7 +92,7 @@ These settings are available under Settings → OneDrive Sync → Advanced:
 | **Log Level** | Controls how much detail is written to the console and vault log file. Set to Debug for troubleshooting. |
 | **Large Delete Warning Threshold** | Pause and ask before a sync that would delete this many files. Helps catch unintended remote deletions. Set to 0 to disable. |
 | **Reset Sync Token** | Force a full re-read from OneDrive on the next sync. Use if files appear missing or out of date. Upload-biased: local-only files will be re-uploaded. |
-| **Reconcile from Cloud** | Treat cloud as authoritative. Deletes local files that no longer exist in OneDrive and downloads anything missing. Destructive — confirmation required for large deletes. |
+| **Reconcile from Cloud** | Treat cloud as authoritative. Deletes local files that no longer exist in OneDrive and downloads anything missing. Planned changes require confirmation. |
 | **Account Type** | Personal, work/school (any organization), or work/school (specific organization). See [Account Types](#account-types) above. |
 | **Tenant ID** | Only shown for the "specific organization" account type. |
 | **Custom Client ID** | Use your own Azure AD app registration (see above). Required — not optional — for work and school accounts. |
