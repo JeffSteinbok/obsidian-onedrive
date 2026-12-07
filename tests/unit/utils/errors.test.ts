@@ -22,6 +22,7 @@ import {
 	isDeferrableError,
 	isRetryableError,
 	parseHttpError,
+	wrapOneDriveError,
 } from '../../../src/utils/errors';
 import { AuthenticationError, OneDriveError, RateLimitError } from '../../../src/types';
 import { logger } from '../../../src/utils/logger';
@@ -265,6 +266,24 @@ describe('errors utils', () => {
 			expect(isDeferrableError(new OneDriveError('Not deferred', 'code', statusCode))).toBe(false);
 		});
 	});
+
+	it('preserves Graph metadata through repeated contextual wrapping', () => {
+		const original = { message: 'Throttled', code: 'tooManyRequests', statusCode: '429', retryAfter: 15 };
+		const wrapped = wrapOneDriveError('Move failed', wrapOneDriveError('Lookup failed', original));
+
+		expect(wrapped).toMatchObject({
+			message: 'Move failed: Lookup failed: Throttled',
+			code: 'tooManyRequests',
+			statusCode: 429,
+			retryAfter: 15,
+		});
+		expect(getRetryDelay(wrapped)).toBe(15000);
+	});
+
+	it.each(['net::ERR_INTERNET_DISCONNECTED', 'net::ERR_TIMED_OUT'])(
+		'retries transport errors reported by Electron (%s)',
+		(message) => expect(isRetryableError(Object.assign(new Error(message), { statusCode: -1 }))).toBe(true)
+	);
 
 	describe('getRetryDelay', () => {
 		it('returns retryAfter in milliseconds for RateLimitError', () => {

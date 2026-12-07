@@ -160,7 +160,9 @@ export class FileOperations {
 			try {
 				await this.client.createFolder(parentPath, folderName);
 			} catch (error) {
-				if (!(await this.client.itemExists(folderPath))) {
+				// A follow-up lookup can establish that a concurrent create succeeded.
+				// If it fails too, keep the original create error for sync classification.
+				if (!(await this.client.itemExists(folderPath).catch(() => false))) {
 					throw error;
 				}
 			}

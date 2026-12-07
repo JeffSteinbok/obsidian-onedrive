@@ -33,10 +33,10 @@
  */
 
 import { Client } from '@microsoft/microsoft-graph-client';
-import { requestUrl } from 'obsidian';
 import { OneDriveAuthProvider } from '../auth/authProvider';
 import { OneDriveItem, OneDriveUser, OneDriveError, OneDriveAccessMode, DeltaResponse } from '../types';
 import { logger } from '../utils/logger';
+import { extractStatusCode, oneDriveHttpError, requestOneDriveUrl, wrapOneDriveError } from '../utils/errors';
 import { retryWithBackoff } from '../utils/retry';
 import { encodePathForGraph, stripGraphPrefix } from '../utils/pathUtils';
 import { ONEDRIVE_PATHS, SYNC_CONFIG } from '../constants';
@@ -223,9 +223,7 @@ export class OneDriveClient {
 			return fullPath;
 		} catch (error) {
 			logger.error('Failed to resolve shared folder path:', error);
-			throw new OneDriveError(
-				`Failed to resolve shared folder: ${error instanceof Error ? error.message : 'Unknown error'}`
-			);
+			throw wrapOneDriveError('Failed to resolve shared folder', error);
 		}
 	}
 
@@ -246,9 +244,7 @@ export class OneDriveClient {
 			};
 		} catch (error) {
 			logger.error('Failed to get user info:', error);
-			throw new OneDriveError(
-				`Failed to get user info: ${error instanceof Error ? error.message : 'Unknown error'}`
-			);
+			throw wrapOneDriveError('Failed to get user info', error);
 		}
 	}
 
@@ -281,9 +277,7 @@ export class OneDriveClient {
 			return await this.getGraph<OneDriveItem>(endpoint);
 		} catch (error) {
 			logger.error(`Failed to get item at path ${path}:`, error);
-			throw new OneDriveError(
-				`Failed to get item: ${error instanceof Error ? error.message : 'Unknown error'}`
-			);
+			throw wrapOneDriveError('Failed to get item', error);
 		}
 	}
 
@@ -298,9 +292,7 @@ export class OneDriveClient {
 			return await this.getAllPages(apiPath);
 		} catch (error) {
 			logger.error(`Failed to list folder ${folderPath}:`, error);
-			throw new OneDriveError(
-				`Failed to list folder: ${error instanceof Error ? error.message : 'Unknown error'}`
-			);
+			throw wrapOneDriveError('Failed to list folder', error);
 		}
 	}
 
@@ -346,9 +338,7 @@ export class OneDriveClient {
 			return items.filter((item) => item.folder || item.remoteItem?.folder);
 		} catch (error) {
 			logger.error(`Failed to list folders for picker at ${folderPath}:`, error);
-			throw new OneDriveError(
-				`Failed to list folders: ${error instanceof Error ? error.message : 'Unknown error'}`
-			);
+			throw wrapOneDriveError('Failed to list folders', error);
 		}
 	}
 
@@ -375,9 +365,7 @@ export class OneDriveClient {
 			return items.filter((item) => item.folder);
 		} catch (error) {
 			logger.error(`Failed to list App Folder subfolders at ${folderPath}:`, error);
-			throw new OneDriveError(
-				`Failed to list folders: ${error instanceof Error ? error.message : 'Unknown error'}`
-			);
+			throw wrapOneDriveError('Failed to list folders', error);
 		}
 	}
 
@@ -431,9 +419,7 @@ export class OneDriveClient {
 			}
 
 			logger.error(`Failed to create folder ${folderPath}/${folderName}:`, error);
-			throw new OneDriveError(
-				`Failed to create folder: ${error instanceof Error ? error.message : 'Unknown error'}`
-			);
+			throw wrapOneDriveError('Failed to create folder', error);
 		}
 	}
 
@@ -481,14 +467,12 @@ export class OneDriveClient {
 			logger.debug('Item deleted successfully');
 		} catch (error) {
 			// 404 means the item is already gone — that's the outcome we wanted
-			if (error && typeof error === 'object' && 'statusCode' in error && (error as { statusCode: number }).statusCode === 404) {
+			if (extractStatusCode(error) === 404) {
 				logger.debug(`Item ${itemId} already deleted (404) — treating as success`);
 				return;
 			}
 			logger.error(`Failed to delete item ${itemId}:`, error);
-			throw new OneDriveError(
-				`Failed to delete item: ${error instanceof Error ? error.message : 'Unknown error'}`
-			);
+			throw wrapOneDriveError('Failed to delete item', error);
 		}
 	}
 
@@ -536,9 +520,7 @@ export class OneDriveClient {
 			return result;
 		} catch (error) {
 			logger.error(`Failed to move item ${itemId} to ${newPath}:`, error);
-			throw new OneDriveError(
-				`Failed to move item: ${error instanceof Error ? error.message : 'Unknown error'}`
-			);
+			throw wrapOneDriveError('Failed to move item', error);
 		}
 	}
 
@@ -563,23 +545,22 @@ export class OneDriveClient {
 				return await this.downloadFileInChunks(downloadUrl, item.size);
 			}
 
-			// Use requestUrl for binary download (no auth header needed - it's in the URL)
-			const response = await requestUrl({
-				url: downloadUrl,
-				method: 'GET',
-				throw: false,
+			return await retryWithBackoff(async () => {
+				const response = await requestOneDriveUrl({
+					url: downloadUrl,
+					method: 'GET',
+					throw: false,
+				});
+
+				if (response.status < 200 || response.status >= 300) {
+					throw oneDriveHttpError(`HTTP ${response.status}: ${response.text || 'Request failed'}`, response);
+				}
+
+				return response.arrayBuffer;
 			});
-
-			if (response.status < 200 || response.status >= 300) {
-				throw new Error(`HTTP ${response.status}: ${response.text || 'Request failed'}`);
-			}
-
-			return response.arrayBuffer;
 		} catch (error) {
 			logger.error(`Failed to download file ${itemId}:`, error);
-			throw new OneDriveError(
-				`Failed to download file: ${error instanceof Error ? error.message : 'Unknown error'}`
-			);
+			throw wrapOneDriveError('Failed to download file', error);
 		}
 	}
 
@@ -601,7 +582,7 @@ export class OneDriveClient {
 			const end = Math.min(position + chunkSize, fileSize) - 1;
 
 			const chunk = await retryWithBackoff(async () => {
-				const response = await requestUrl({
+				const response = await requestOneDriveUrl({
 					url: downloadUrl,
 					method: 'GET',
 					headers: { Range: `bytes=${position}-${end}` },
@@ -609,7 +590,7 @@ export class OneDriveClient {
 				});
 
 				if (response.status !== 206 && response.status !== 200) {
-					throw new Error(`HTTP ${response.status}: ${response.text || 'Request failed'}`);
+					throw oneDriveHttpError(`HTTP ${response.status}: ${response.text || 'Request failed'}`, response);
 				}
 
 				return response.arrayBuffer;
@@ -636,8 +617,9 @@ export class OneDriveClient {
 		try {
 			await this.getItemByPath(path);
 			return true;
-		} catch {
-			return false;
+		} catch (error) {
+			if (extractStatusCode(error) === 404) return false;
+			throw error;
 		}
 	}
 
@@ -748,9 +730,7 @@ export class OneDriveClient {
 			}
 
 			logger.error('Failed to get delta:', error);
-			throw new OneDriveError(
-				`Failed to get delta: ${error instanceof Error ? error.message : 'Unknown error'}`
-			);
+			throw wrapOneDriveError('Failed to get delta', error);
 		}
 	}
 
