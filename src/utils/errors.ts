@@ -3,7 +3,7 @@
  * Implementation pattern inspired by Home Assistant's error decorator
  */
 
-import { Notice } from 'obsidian';
+import { Notice, requestUrl, RequestUrlParam, RequestUrlResponse } from 'obsidian';
 import { AuthenticationError, RateLimitError, OneDriveError } from '../types';
 import { logger } from './logger';
 
@@ -159,10 +159,55 @@ export function parseHttpError(
 }
 
 /**
+ * Add operation context while keeping the metadata used by retry and sync.
+ */
+export function wrapOneDriveError(context: string, error: unknown): OneDriveError {
+	const details = error && typeof error === 'object' ? error as Record<string, unknown> : {};
+	const message = `${context}: ${typeof details.message === 'string' ? details.message : 'Unknown error'}`;
+	const code = typeof details.code === 'string' ? details.code : undefined;
+	const retryAfter = parsePositiveRetryAfterSeconds(details.retryAfter);
+	if (error instanceof RateLimitError) {
+		return new RateLimitError(message, retryAfter);
+	}
+	if (error instanceof AuthenticationError) {
+		return new AuthenticationError(message, code);
+	}
+	return new OneDriveError(message, code, extractStatusCode(error), retryAfter);
+}
+
+class RequestTransportError extends OneDriveError {}
+
+/**
+ * A rejected request without an HTTP status is a transport failure.
+ * Keep this classification scoped to requestUrl, outside response processing.
+ */
+export async function requestOneDriveUrl(options: RequestUrlParam): Promise<RequestUrlResponse> {
+	try {
+		return await requestUrl(options);
+	} catch (error) {
+		if (extractStatusCode(error) !== undefined) {
+			throw error;
+		}
+		const wrapped = wrapOneDriveError('Request failed', error);
+		throw new RequestTransportError(wrapped.message, wrapped.code, undefined, wrapped.retryAfter);
+	}
+}
+
+export function oneDriveHttpError(
+	message: string,
+	response: { status: number; headers: Record<string, string> }
+): OneDriveError {
+	if (response.status === 429) {
+		return new RateLimitError(message, parseRetryAfterHeader(response.headers));
+	}
+	return new OneDriveError(message, undefined, response.status);
+}
+
+/**
  * Check if error is retryable
  */
 export function isRetryableError(error: Error): boolean {
-	if (error instanceof RateLimitError) {
+	if (error instanceof RateLimitError || error instanceof RequestTransportError) {
 		return true;
 	}
 
@@ -173,7 +218,7 @@ export function isRetryableError(error: Error): boolean {
 	}
 
 	// Network errors are retryable
-	if (error.message.includes('network') || error.message.includes('timeout')) {
+	if (/network|timeout|net::ERR_/i.test(error?.message)) {
 		return true;
 	}
 
@@ -189,25 +234,16 @@ export function isDeferrableError(error: Error): boolean {
 	return statusCode !== undefined ? deferrableStatusCodes.includes(statusCode) : false;
 }
 
-function extractStatusCode(error: Error): number | undefined {
-	let rawStatusCode: unknown;
-	if (error instanceof OneDriveError) {
-		rawStatusCode = error.statusCode;
-	} else if (error && typeof error === 'object' && 'statusCode' in error) {
-		rawStatusCode = (error as unknown as { statusCode?: unknown }).statusCode;
-	}
+export function extractStatusCode(error: unknown): number | undefined {
+	if (!error || typeof error !== 'object') return undefined;
 
-	if (typeof rawStatusCode === 'number' && Number.isFinite(rawStatusCode)) {
-		return rawStatusCode;
-	}
-
-	if (typeof rawStatusCode === 'string' && rawStatusCode.trim().length > 0) {
-		const parsed = Number(rawStatusCode);
-		if (Number.isFinite(parsed)) {
+	const { statusCode, status } = error as { statusCode?: unknown; status?: unknown };
+	for (const rawStatus of [statusCode, status]) {
+		const parsed = typeof rawStatus === 'string' ? Number(rawStatus) : rawStatus;
+		if (typeof parsed === 'number' && Number.isInteger(parsed) && parsed >= 100 && parsed <= 599) {
 			return parsed;
 		}
 	}
-
 	return undefined;
 }
 
@@ -215,10 +251,8 @@ function extractStatusCode(error: Error): number | undefined {
  * Extract retry delay from error
  */
 export function getRetryDelay(error: Error): number | undefined {
-	if (error instanceof RateLimitError) {
-		return (
-			(parsePositiveRetryAfterSeconds(error.retryAfter) ?? DEFAULT_RETRY_AFTER_SECONDS) * 1000
-		);
-	}
+	const retryAfter = parsePositiveRetryAfterSeconds((error as Error & { retryAfter?: unknown }).retryAfter);
+	if (retryAfter !== undefined) return retryAfter * 1000;
+	if (error instanceof RateLimitError) return DEFAULT_RETRY_AFTER_SECONDS * 1000;
 	return undefined;
 }
