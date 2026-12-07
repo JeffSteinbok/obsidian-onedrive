@@ -1137,7 +1137,7 @@ describe('OneDriveSyncPlugin', () => {
 		);
 	});
 
-	it('applies a changed fileChangeSyncDelay to the running EventManager on save', async () => {
+	it('applies both file-change scheduling settings to the running EventManager on save', async () => {
 		mocks.tokenStorage.hasTokens.mockReturnValue(true);
 		(plugin as any).loadData = vi.fn().mockResolvedValue({
 			accessMode: OneDriveAccessMode.APP_FOLDER,
@@ -1145,9 +1145,12 @@ describe('OneDriveSyncPlugin', () => {
 		});
 
 		await plugin.onload();
+		await vi.waitFor(() => expect((plugin as any).isInitializing).toBe(false));
+		plugin.settings.syncOnFileChange = false;
 		plugin.settings.fileChangeSyncDelay = 10;
 		await plugin.saveSettings();
 
+		expect(mocks.eventManager.setSyncOnFileChange).toHaveBeenLastCalledWith(false);
 		expect(mocks.eventManager.setFileChangeSyncDelay).toHaveBeenLastCalledWith(10000);
 	});
 
