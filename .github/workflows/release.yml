@@ -14,9 +14,7 @@ on:
         default: patch
 
 permissions:
-  contents: write
-  id-token: write
-  attestations: write
+  contents: read
 
 # Stable versions share one tag namespace across branches.
 concurrency:
@@ -25,6 +23,7 @@ concurrency:
 
 jobs:
   test:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -38,7 +37,12 @@ jobs:
       - run: npx vitest run
 
   release:
+    if: github.ref == 'refs/heads/main'
     needs: test
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -63,6 +67,14 @@ jobs:
           BUMP_TYPE="${{ github.event.inputs.bump_type }}"
           echo "Bump type: $BUMP_TYPE"
           npm version "$BUMP_TYPE" --no-git-tag-version
+          node --input-type=module <<'JS'
+          import { readFileSync, writeFileSync } from 'node:fs';
+
+          const betaManifest = JSON.parse(readFileSync('manifest-beta.json', 'utf8'));
+          const stableManifest = JSON.parse(readFileSync('manifest.json', 'utf8'));
+          betaManifest.version = stableManifest.version;
+          writeFileSync('manifest-beta.json', JSON.stringify(betaManifest, null, '\t') + '\n');
+          JS
           NEW_VERSION=$(node -p "require('./package.json').version")
           echo "New version: $NEW_VERSION"
           echo "version=$NEW_VERSION" >> $GITHUB_OUTPUT
@@ -75,11 +87,12 @@ jobs:
         with:
           subject-path: |
             main.js
+            manifest.json
             styles.css
 
       - name: Check release refs before uploading
         env:
-          RELEASE_BRANCH: ${{ github.ref_name }}
+          RELEASE_BRANCH: main
           VERSION: ${{ steps.bump.outputs.version }}
         run: |
           branch_ref="refs/heads/$RELEASE_BRANCH"
@@ -92,7 +105,7 @@ jobs:
             exit 1
           fi
           if [[ "$remote_branch" != "$(git rev-parse HEAD)" ]]; then
-            echo "::error::$branch_ref moved since checkout. Dispatch a new release from the current branch."
+            echo "::error::$branch_ref moved since checkout. Dispatch a new release from main."
             exit 1
           fi
 
@@ -112,11 +125,11 @@ jobs:
 
       - name: Commit and tag
         env:
-          RELEASE_BRANCH: ${{ github.ref_name }}
+          RELEASE_BRANCH: main
           VERSION: ${{ steps.bump.outputs.version }}
         run: |
           base_commit=$(git rev-parse HEAD)
-          git add package.json package-lock.json manifest.json versions.json
+          git add package.json package-lock.json manifest.json manifest-beta.json versions.json
           git commit -m "Bump version to ${{ steps.bump.outputs.version }}"
           git tag "$VERSION"
           branch_ref="refs/heads/$RELEASE_BRANCH"
@@ -140,7 +153,7 @@ jobs:
                 exit 0
               fi
               if [[ "$remote_branch" != "$base_commit" ]]; then
-                echo "::error::$branch_ref moved since checkout. Dispatch a new release from the current branch."
+                echo "::error::$branch_ref moved since checkout. Dispatch a new release from main."
                 exit 1
               fi
               if [[ -n "$remote_tag" ]]; then

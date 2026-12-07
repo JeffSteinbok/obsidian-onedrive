@@ -14,9 +14,7 @@ on:
         default: patch-beta
 
 permissions:
-  contents: write
-  id-token: write
-  attestations: write
+  contents: read
 
 jobs:
   test:
@@ -34,14 +32,18 @@ jobs:
 
   prerelease:
     needs: test
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     runs-on: ubuntu-latest
     steps:
       - name: Checkout main branch
         uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ github.ref == 'refs/heads/main' && github.sha || 'main' }}
           token: ${{ secrets.PAT_TOKEN }}
-          fetch-depth: 0  # Fetch all history for merging
+          fetch-depth: 0
 
       - uses: actions/setup-node@v4
         with:
@@ -52,28 +54,6 @@ jobs:
         run: |
           git config --local user.email "github-actions[bot]@users.noreply.github.com"
           git config --local user.name "github-actions[bot]"
-
-      - name: Merge triggering branch (if not main)
-        id: merge
-        run: |
-          TRIGGER_BRANCH="${{ github.ref_name }}"
-          echo "Triggered from: $TRIGGER_BRANCH"
-          echo "trigger_branch=$TRIGGER_BRANCH" >> $GITHUB_OUTPUT
-
-          if [[ "$TRIGGER_BRANCH" != "main" ]]; then
-            echo "Merging $TRIGGER_BRANCH into main for build..."
-            git fetch origin "$TRIGGER_BRANCH"
-            git merge --no-commit --no-ff "origin/$TRIGGER_BRANCH" || {
-              echo "::error::Merge conflict - please merge $TRIGGER_BRANCH into main first"
-              exit 1
-            }
-            echo "merged=true" >> $GITHUB_OUTPUT
-          else
-            echo "Already on main, no merge needed"
-            echo "merged=false" >> $GITHUB_OUTPUT
-          fi
-
-      - run: npm ci
 
       - name: Bump beta version
         id: bump
@@ -136,42 +116,81 @@ jobs:
             fs.writeFileSync('manifest-beta.json', JSON.stringify(m, null, '\t') + '\n');
           "
 
+      - name: Commit beta version and prepare source
+        id: source
+        env:
+          TRIGGER_REF: ${{ github.ref }}
+          TRIGGER_SHA: ${{ github.sha }}
+          VERSION: ${{ steps.bump.outputs.version }}
+        run: |
+          echo "base=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          git add manifest-beta.json
+          git commit -m "Beta pre-release $VERSION"
+          echo "main=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+          if [[ "$TRIGGER_REF" != "refs/heads/main" ]]; then
+            # The test job checked out the dispatch SHA, even if the branch has moved since.
+            if ! git cat-file -e "$TRIGGER_SHA^{commit}"; then
+              git fetch origin "$TRIGGER_SHA"
+            fi
+            # Keep the merged code reachable through the beta tag only.
+            git switch --detach
+            git merge --no-ff -m "Merge dispatch commit for beta $VERSION" "$TRIGGER_SHA" || {
+              echo "::error::Merge conflict - merge the triggering branch with main before dispatching again."
+              exit 1
+            }
+          fi
+
+          git tag "$VERSION"
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - run: npm ci
+
       - name: Build
         run: npm run build
 
       - name: Prepare beta manifest for release
         run: cp manifest-beta.json manifest.json
 
-      - name: Commit version bump to main
+      - name: Generate build provenance predicate
+        id: provenance
+        uses: actions/attest-build-provenance/predicate@1176ef556905f349f669722abf30bce1a6e16e01 # predicate@1.1.5
+
+      - name: Record tagged source in build provenance
         env:
-          RELEASE_BRANCH: main
+          PREDICATE: ${{ steps.provenance.outputs.predicate }}
+          SOURCE_COMMIT: ${{ steps.source.outputs.commit }}
           VERSION: ${{ steps.bump.outputs.version }}
         run: |
-          # Reset merge changes, keep only manifest-beta.json update
-          if [[ "${{ steps.merge.outputs.merged }}" == "true" ]]; then
-            # We merged a branch - reset to main, then apply only manifest-beta.json change
-            git reset --hard origin/main
-            # Re-apply the version bump
-            node -e "
-              const fs = require('fs');
-              const m = JSON.parse(fs.readFileSync('manifest-beta.json', 'utf8'));
-              m.version = '${{ steps.bump.outputs.version }}';
-              fs.writeFileSync('manifest-beta.json', JSON.stringify(m, null, '\t') + '\n');
-            "
-          fi
+          jq --arg uri "git+${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}@refs/tags/$VERSION" \
+            --arg commit "$SOURCE_COMMIT" \
+            '.buildDefinition.resolvedDependencies += [{uri: $uri, digest: {gitCommit: $commit}}]' \
+            <<< "$PREDICATE" > "$RUNNER_TEMP/beta-provenance.json"
 
-          base_commit=$(git rev-parse HEAD)
-          git add manifest-beta.json
-          git commit -m "Beta pre-release ${{ steps.bump.outputs.version }}"
-          git tag "$VERSION"
-          branch_ref="refs/heads/$RELEASE_BRANCH"
+      - name: Attest build artifacts
+        uses: actions/attest@ce27ba3b4a9a139d9a20a4a07d69fabb52f1e5bc # v2.4.0
+        with:
+          predicate-type: ${{ steps.provenance.outputs.predicate-type }}
+          predicate-path: ${{ runner.temp }}/beta-provenance.json
+          subject-path: |
+            main.js
+            manifest.json
+            styles.css
+
+      - name: Push beta version and tag atomically
+        env:
+          BASE_COMMIT: ${{ steps.source.outputs.base }}
+          MAIN_COMMIT: ${{ steps.source.outputs.main }}
+          SOURCE_COMMIT: ${{ steps.source.outputs.commit }}
+          VERSION: ${{ steps.bump.outputs.version }}
+        run: |
+          branch_ref="refs/heads/main"
           tag_ref="refs/tags/$VERSION"
-          bump_commit=$(git rev-parse HEAD)
 
           for attempt in 1 2 3; do
             # The lease also rejects a branch rewind, which could otherwise fast-forward.
             if output=$(LC_ALL=C git push --porcelain --atomic --no-follow-tags \
-              --force-with-lease="$branch_ref:$base_commit" origin "HEAD:$branch_ref" "$tag_ref" 2>&1); then
+              --force-with-lease="$branch_ref:$BASE_COMMIT" origin "$MAIN_COMMIT:$branch_ref" "$tag_ref" 2>&1); then
               printf '%s\n' "$output"
               exit 0
             fi
@@ -181,10 +200,10 @@ jobs:
               remote_branch=$(awk -v ref="$branch_ref" '$2 == ref { print $1 }' <<< "$remote_refs")
               remote_tag=$(awk -v ref="$tag_ref" '$2 == ref { print $1 }' <<< "$remote_refs")
               # The server may have accepted both refs before the connection dropped.
-              if [[ "$remote_branch" == "$bump_commit" && "$remote_tag" == "$bump_commit" ]]; then
+              if [[ "$remote_branch" == "$MAIN_COMMIT" && "$remote_tag" == "$SOURCE_COMMIT" ]]; then
                 exit 0
               fi
-              if [[ "$remote_branch" != "$base_commit" ]]; then
+              if [[ "$remote_branch" != "$BASE_COMMIT" ]]; then
                 echo "::error::$branch_ref moved since checkout. Dispatch a new release from the current branch."
                 exit 1
               fi
@@ -202,23 +221,6 @@ jobs:
             sleep "$((attempt * 5))"
           done
 
-      - name: Rebuild with merged code for release artifacts
-        if: steps.merge.outputs.merged == 'true'
-        run: |
-          # Merge the branch again for building release artifacts
-          git merge --no-commit --no-ff "origin/${{ steps.merge.outputs.trigger_branch }}"
-          npm ci
-          npm run build
-          cp manifest-beta.json manifest.json
-
-      - name: Attest build artifacts
-        uses: actions/attest-build-provenance@v2
-        with:
-          subject-path: |
-            main.js
-            manifest.json
-            styles.css
-
       - name: Create GitHub Pre-release
         uses: softprops/action-gh-release@v2
         with:
@@ -227,7 +229,8 @@ jobs:
           prerelease: true
           generate_release_notes: true
           body: |
-            ${{ steps.merge.outputs.merged == 'true' && format('Built from branch: `{0}`', steps.merge.outputs.trigger_branch) || 'Built from `main`' }}
+            Built from `${{ github.ref_name }}` at dispatch commit `${{ github.sha }}`.
+            Tagged build source: `${{ steps.source.outputs.commit }}`.
           files: |
             main.js
             manifest.json
