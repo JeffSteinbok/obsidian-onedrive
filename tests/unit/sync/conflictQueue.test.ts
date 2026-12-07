@@ -108,7 +108,7 @@ describe('ConflictQueue', () => {
 	describe('resolve', () => {
 		it('should resolve with ACCEPT_CURRENT — marks file dirty', async () => {
 			const buf = new ArrayBuffer(0);
-			const entry = await queue.add('test.md', buf, buf, 0, 0, 'id', 'hash');
+			const entry = await queue.add('test.md', buf, buf, 0, 0, 'id', 'hash', '"reviewed-version"');
 
 			const addDirtySpy = vi.spyOn(eventManager, 'addDirtyFile');
 
@@ -116,6 +116,7 @@ describe('ConflictQueue', () => {
 
 			expect(queue.count).toBe(0);
 			expect(addDirtySpy).toHaveBeenCalledWith('test.md', 'modify');
+			expect(stateManager.getFileState('test.md')?.remoteETag).toBe('"reviewed-version"');
 		});
 
 		it('should resolve with ACCEPT_INCOMING — writes remote content', async () => {

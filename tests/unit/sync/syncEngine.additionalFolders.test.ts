@@ -252,6 +252,7 @@ describe('SyncEngine additional (hidden) sync folders', () => {
 				items: [
 					makeRemoteFile('.claude/CLAUDE.md', {
 						file: { mimeType: 'text/markdown', hashes: { quickXorHash: 'remote-new-hash' } },
+						eTag: '"new-version"',
 					}),
 				],
 				deltaLink: 'next',
@@ -269,7 +270,8 @@ describe('SyncEngine additional (hidden) sync folders', () => {
 				5_000,
 				expect.any(Number),
 				'.claude/CLAUDE.md-id',
-				'remote-new-hash'
+				'remote-new-hash',
+				'"new-version"'
 			);
 			expect(uploadedPaths()).not.toContain('.claude/CLAUDE.md');
 		});
@@ -825,6 +827,9 @@ describe('SyncEngine additional (hidden) sync folders', () => {
 				const local = makeTFile('PDFs/local.pdf', 3, 5000);
 				mockApp.vault.getFiles.mockReturnValue([local]);
 				mockApp.vault.getAbstractFileByPath.mockImplementation((path) => path === local.path ? local : null);
+				mockApp.vault.adapter.stat.mockImplementation(async (path) =>
+					path === local.path ? { type: 'file', ...local.stat } : null
+				);
 				stateManager.setDeviceSyncScope({ excludeFolders: ['PDFs'] });
 				mockClient.getDelta.mockResolvedValue({
 					items: [makeRemoteFile(local.path, { lastModifiedDateTime: new Date(remoteTime).toISOString() })],
