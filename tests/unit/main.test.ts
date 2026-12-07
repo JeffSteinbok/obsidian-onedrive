@@ -500,6 +500,10 @@ describe('OneDriveSyncPlugin', () => {
 		};
 
 		it.each(['sign-in', 'remote folder', 'App Folder'])('stops the previous manager before replacing it after %s', async (change) => {
+			const createManager = function () {
+				return { ...mocks.eventManager };
+			};
+			mocks.EventManager.mockImplementationOnce(createManager).mockImplementationOnce(createManager);
 			await loadConnected();
 			expect(mocks.eventManager.startListening).toHaveBeenCalledTimes(1);
 
@@ -520,6 +524,13 @@ describe('OneDriveSyncPlugin', () => {
 			expect(mocks.eventManager.stopListening.mock.invocationCallOrder[0]).toBeLessThan(
 				mocks.EventManager.mock.invocationCallOrder[1]
 			);
+
+			const [, retiredSync] = mocks.EventManager.mock.calls[0];
+			const [, currentSync] = mocks.EventManager.mock.calls[1];
+			await retiredSync();
+			expect(mocks.syncEngine.performSync).not.toHaveBeenCalled();
+			await currentSync();
+			expect(mocks.syncEngine.performSync).toHaveBeenCalledOnce();
 		});
 
 		it('refuses both folder changes while manual or automatic sync is running', async () => {
