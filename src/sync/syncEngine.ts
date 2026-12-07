@@ -80,7 +80,7 @@ import {
 	type SyncScope,
 } from '../types';
 import { logger } from '../utils/logger';
-import { isDeferrableError } from '../utils/errors';
+import { extractStatusCode, isDeferrableError } from '../utils/errors';
 import { sha1HexUpper } from '../utils/contentHash';
 import {
 	normalizePath,
@@ -184,6 +184,7 @@ interface SyncExecutionResult {
 	downloadedPaths: string[];
 	conflictedPaths: string[];
 	failedPaths: string[];
+	staleDeletePaths: string[];
 	deferredPaths: string[];
 	missingUploadPaths: Set<string>;
 	remoteRetryPaths: Set<string>;
@@ -191,6 +192,8 @@ interface SyncExecutionResult {
 }
 
 class UploadSourceMissingError extends Error {}
+
+class RemoteDeleteVersionChangedError extends Error {}
 
 class PreserveRemoteCopyError extends Error {
 	constructor(readonly originalError: unknown) {
@@ -569,7 +572,7 @@ export class SyncEngine {
 			}
 
 			// Phase 3: Diff local vs remote to produce upload/download/conflict ops
-			const { operations, comparisonFailures, scopeComparisonPaths, queuedRemotePaths } = await this.planOperations(
+			const { operations, comparisonFailures, scopeComparisonPaths, queuedRemotePaths, awaitingDeleteDelta } = await this.planOperations(
 				localChanges,
 				plannableRemoteChanges,
 				isFirstSync,
@@ -660,7 +663,7 @@ export class SyncEngine {
 			// Phase 4: Execute all planned sync operations with progress tracking
 			const {
 				completed, downloadedPaths, conflictedPaths, failedPaths, deferredPaths,
-				missingUploadPaths, remoteRetryPaths, uploadRetryPaths,
+				missingUploadPaths, remoteRetryPaths, uploadRetryPaths, staleDeletePaths,
 			} = await this.executeSyncOperations(operations, progress);
 			this.finishReconcileRetries(attemptedPaths, failedPaths);
 
@@ -689,7 +692,7 @@ export class SyncEngine {
 			// can be retried after a restart without replaying either stream.
 			const previousPending = new Map(this.stateManager.getPendingRemoteItems()
 				.map((item) => [item.__resolvedVaultPath, item]));
-			const failedPathSet = new Set(failedPaths);
+			const failedPathSet = new Set([...failedPaths, ...staleDeletePaths, ...awaitingDeleteDelta]);
 			const movedRemoteChanges = new Map<string, string>();
 			for (const operation of operations) {
 				if (operation.moveWithRemoteChange && operation.remoteState && !failedPathSet.has(operation.path)) {
@@ -719,7 +722,7 @@ export class SyncEngine {
 			}
 			checkpointDelta(pendingItems);
 
-			if (failedPaths.length === 0 && conflictedPaths.length === 0) {
+			if (failedPathSet.size === 0 && conflictedPaths.length === 0) {
 				this.eventManager.clearDirtyFiles();
 			} else {
 				const conflictPathSet = new Set(conflictedPaths);
@@ -1651,7 +1654,12 @@ export class SyncEngine {
 			completed,
 			downloadedPaths,
 			conflictedPaths,
-			failedPaths: failures.map((failure) => failure.operation.path),
+			failedPaths: failures
+				.filter(({ error }) => !(error instanceof RemoteDeleteVersionChangedError))
+				.map(({ operation }) => operation.path),
+			staleDeletePaths: failures
+				.filter(({ error }) => error instanceof RemoteDeleteVersionChangedError)
+				.map(({ operation }) => operation.path),
 			missingUploadPaths: new Set(
 				failures
 					.filter((failure) => failure.error instanceof UploadSourceMissingError)
@@ -1739,6 +1747,7 @@ export class SyncEngine {
 	) {
 		const operations: SyncOperation[] = [];
 		const comparisonFailures = new Set<string>();
+		const awaitingDeleteDelta = new Set<string>();
 		const queuedRemotePaths = new Set<string>();
 		const scopeComparisonPaths = new Set<string>();
 		const pendingItems = this.stateManager.getPendingRemoteItems();
@@ -1862,10 +1871,29 @@ export class SyncEngine {
 						restoreDeletedFile: true,
 					});
 				} else if (knownState?.oneDriveId) {
+					const verifiedETag = remoteItem?.file && !remoteItem.deleted ? remoteItem.eTag : undefined;
+					const rejectedETag = knownState.deleteAwaitingDelta?.rejectedETag;
+					// A fresh tombstone can confirm a 404, with the old tag still
+					// protecting a live item if the tombstone is stale or synthetic.
+					const tombstoneETag = remoteItem?.deleted ? rejectedETag : undefined;
+					if (knownState.deleteAwaitingDelta && !tombstoneETag &&
+						(!verifiedETag || verifiedETag === rejectedETag)) {
+						awaitingDeleteDelta.add(change.path);
+						continue;
+					}
+					const deleteRemoteETag = verifiedETag || knownState.remoteETag || tombstoneETag;
+					if (verifiedETag && verifiedETag !== knownState.remoteETag) {
+						this.stateManager.setFileState(change.path, {
+							...knownState,
+							remoteETag: verifiedETag,
+							deleteAwaitingDelta: undefined,
+						});
+					}
 					operations.push({
 						path: change.path,
 						direction: SyncDirection.DELETE_REMOTE,
 						deleteRemoteId: knownState.oneDriveId,
+						deleteRemoteETag,
 					});
 				}
 				continue;
@@ -2073,7 +2101,16 @@ export class SyncEngine {
 			if (knownState) {
 				const remoteHash = item.file?.hashes?.quickXorHash || '';
 				if (knownState.remoteHash === remoteHash) {
-					// Remote hasn't actually changed — skip
+					// A metadata-only change can still refresh the delete precondition.
+					if (remoteHash && knownState.oneDriveId === item.id &&
+						item.eTag && item.eTag !== knownState.remoteETag &&
+						item.eTag !== knownState.deleteAwaitingDelta?.rejectedETag) {
+						this.stateManager.setFileState(vaultPath, {
+							...knownState,
+							remoteETag: item.eTag,
+							deleteAwaitingDelta: undefined,
+						});
+					}
 					continue;
 				}
 			}
@@ -2086,7 +2123,7 @@ export class SyncEngine {
 			});
 		}
 
-		return { operations, comparisonFailures, scopeComparisonPaths, queuedRemotePaths };
+		return { operations, comparisonFailures, scopeComparisonPaths, queuedRemotePaths, awaitingDeleteDelta };
 	}
 
 	/**
@@ -2214,6 +2251,7 @@ export class SyncEngine {
 			size: item.size || 0,
 			remoteModifiedTime: new Date(item.lastModifiedDateTime).getTime(),
 			oneDriveId: item.id,
+			remoteETag: item.eTag,
 		};
 	}
 
@@ -2225,7 +2263,26 @@ export class SyncEngine {
 
 		try {
 			if (operation.direction === SyncDirection.DELETE_REMOTE) {
-				await this.fileOps.deleteFile(operation.deleteRemoteId);
+				if (operation.deleteRemoteETag) {
+					try {
+						await this.fileOps.deleteFile(operation.deleteRemoteId, operation.deleteRemoteETag);
+					} catch (error) {
+						if (extractStatusCode(error) !== 412) throw error;
+						const knownState = this.stateManager.getFileState(operation.path);
+						if (knownState?.oneDriveId === operation.deleteRemoteId) {
+							fileStates.setFileState(operation.path, {
+								...knownState,
+								remoteETag: undefined,
+								deleteAwaitingDelta: { rejectedETag: operation.deleteRemoteETag },
+							});
+						}
+						throw new RemoteDeleteVersionChangedError(
+							`Remote changed for ${operation.path}, will restore from a fresh delta if content changed`
+						);
+					}
+				} else {
+					await this.fileOps.deleteFile(operation.deleteRemoteId);
+				}
 				fileStates.removeFileState(operation.path);
 				logger.debug(`Deleted remote ${operation.path}`);
 			} else if (operation.direction === SyncDirection.UPLOAD) {
@@ -2243,9 +2300,10 @@ export class SyncEngine {
 					// The remote version is now safe locally. Record that version
 					// while keeping the local edit pending if the upload fails.
 					if (operation.localState && operation.remoteState) {
-						const { oneDriveId, remoteHash, remoteModifiedTime } = operation.remoteState;
+						const { oneDriveId, remoteHash, remoteModifiedTime, remoteETag } = operation.remoteState;
 						fileStates.setFileState(operation.path, {
-							...operation.localState, oneDriveId, remoteHash, remoteModifiedTime,
+							...operation.localState, oneDriveId, remoteHash, remoteModifiedTime, remoteETag,
+							deleteAwaitingDelta: undefined,
 						});
 					}
 				}
@@ -2275,7 +2333,12 @@ export class SyncEngine {
 
 				if (operation.moveWithRemoteChange && operation.remoteState) {
 					// Moving the cloud item did not update the bytes in the vault.
-					fileStates.setFileState(operation.path, { ...operation.remoteState, path: operation.path });
+					fileStates.setFileState(operation.path, {
+						...operation.remoteState,
+						path: operation.path,
+						// The moved bytes have yet to be reconciled with the tracked base.
+						deleteAwaitingDelta: {},
+					});
 					return;
 				}
 
@@ -2289,13 +2352,16 @@ export class SyncEngine {
 					size: movedItem.size || 0,
 					remoteModifiedTime: new Date(movedItem.lastModifiedDateTime).getTime(),
 					oneDriveId: movedItem.id,
+					remoteETag: movedItem.eTag,
 				});
 				logger.debug(`Moved remote file to ${operation.path}`);
 			} else if (operation.direction === SyncDirection.CONFLICT) {
 				await this.queueConflict(operation);
 			}
 		} catch (error) {
-			logger.error(`Failed to execute operation for ${operation.path}:`, error);
+			if (!(error instanceof RemoteDeleteVersionChangedError)) {
+				logger.error(`Failed to execute operation for ${operation.path}:`, error);
+			}
 			throw error;
 		}
 	}
@@ -2335,7 +2401,9 @@ export class SyncEngine {
 							),
 						};
 						failures.push(failure);
-						if (failure.deferrable) {
+						if (normalizedError instanceof RemoteDeleteVersionChangedError) {
+							logger.info(normalizedError.message);
+						} else if (failure.deferrable) {
 							logger.warn(
 								`Deferred ${operation.direction} for ${operation.path}; will retry next sync:`,
 								normalizedError
@@ -2438,6 +2506,7 @@ export class SyncEngine {
 			size: content.byteLength,
 			remoteModifiedTime: new Date(item.lastModifiedDateTime).getTime(),
 			oneDriveId: item.id,
+			remoteETag: item.eTag,
 			localContentHash: hashContent(new Uint8Array(content)),
 		});
 
@@ -2567,6 +2636,7 @@ export class SyncEngine {
 			size: content.byteLength,
 			remoteModifiedTime: remoteState.remoteModifiedTime,
 			oneDriveId: remoteState.oneDriveId,
+			remoteETag: remoteState.remoteETag,
 			localContentHash: hashContent(new Uint8Array(content)),
 		});
 
@@ -3128,10 +3198,17 @@ export class SyncEngine {
 					}
 				}
 				const itemModified = new Date(item.lastModifiedDateTime).getTime();
+				const remoteHash = item.file?.hashes?.quickXorHash;
+				const verifiedETag = remoteHash && remoteHash === trackedState.remoteHash &&
+					item.eTag !== trackedState.deleteAwaitingDelta?.rejectedETag ? item.eTag : undefined;
 				this.stateManager.setFileState(newPath, {
 					...trackedState,
 					path: newPath,
 					localMtime,
+					remoteETag: verifiedETag,
+					deleteAwaitingDelta: verifiedETag
+						? undefined
+						: trackedState.deleteAwaitingDelta ?? (trackedState.remoteETag ? {} : undefined),
 					// Refresh the remote timestamp, but NOT the hash — the hash
 					// is what tells the planner whether this move also carried
 					// a content change that still needs downloading.
