@@ -186,6 +186,7 @@ interface SyncExecutionResult {
 	failedPaths: string[];
 	staleDeletePaths: string[];
 	fullDeltaNeeded: boolean;
+	repeatedUploadRejections: string[];
 	staleTransferPaths: Set<string>;
 	deferredPaths: string[];
 	missingUploadPaths: Set<string>;
@@ -260,6 +261,8 @@ export class SyncEngine {
 		'Thumbs.db',
 		'desktop.ini',
 	];
+	// A rejected create can refresh the listing once per path until the transfer succeeds.
+	private readonly uploadRejections = new Map<string, { count: number; requestedFullDelta: boolean }>();
 	private pendingVaultFolderCreates = new Map<string, Promise<void>>();
 
 	// Options stored as instance properties
@@ -670,7 +673,7 @@ export class SyncEngine {
 			// Phase 4: Execute all planned sync operations with progress tracking
 			const {
 				completed, downloadedPaths, conflictedPaths, failedPaths, deferredPaths,
-				missingUploadPaths, remoteRetryPaths, uploadRetryPaths, staleDeletePaths, fullDeltaNeeded, staleTransferPaths,
+				missingUploadPaths, remoteRetryPaths, uploadRetryPaths, staleDeletePaths, fullDeltaNeeded, staleTransferPaths, repeatedUploadRejections,
 			} = await this.executeSyncOperations(operations, progress);
 			this.finishReconcileRetries(attemptedPaths, failedPaths.filter((path) => !staleTransferPaths.has(path)));
 
@@ -699,7 +702,7 @@ export class SyncEngine {
 			// can be retried after a restart without replaying either stream.
 			const previousPending = new Map(this.stateManager.getPendingRemoteItems()
 				.map((item) => [item.__resolvedVaultPath, item]));
-			const failedPathSet = new Set([...failedPaths, ...staleDeletePaths, ...awaitingDeleteDelta]);
+			const failedPathSet = new Set([...failedPaths, ...staleDeletePaths, ...awaitingDeleteDelta, ...comparisonFailures]);
 			const movedRemoteChanges = new Map<string, string>();
 			for (const operation of operations) {
 				if (operation.moveWithRemoteChange && operation.remoteState && !failedPathSet.has(operation.path)) {
@@ -799,6 +802,11 @@ export class SyncEngine {
 			this.eventManager.markInitialSyncDone();
 
 			const syncedCount = completed - conflictedPaths.length;
+			if (repeatedUploadRejections.length && this.shouldNotifyError()) {
+				new Notice(t('notices.sync.engineFailed', {
+					message: `OneDrive repeatedly rejected the upload for ${repeatedUploadRejections.join(', ')}. The local file was kept and will be retried.`,
+				}));
+			}
 			const retryCount = failedPaths.length + comparisonFailures.size + conflictRefreshFailures;
 			if (retryCount > 0 && this.shouldNotifyError()) {
 				const lockedCount = deferredPaths.length;
@@ -1666,6 +1674,24 @@ export class SyncEngine {
 		});
 		progressNotice?.hide();
 		progress(undefined);
+		let fullDeltaNeeded = false;
+		const repeatedUploadRejections: string[] = [];
+		for (const { operation, error } of failures) {
+			if (operation.direction !== SyncDirection.UPLOAD || !(error instanceof TransferVersionChangedError)) continue;
+			const { path } = operation;
+			const previous = this.uploadRejections.get(path);
+			const count = (previous?.count ?? 0) + 1;
+			const requestFullDelta = error.needsFullDelta && !previous?.requestedFullDelta;
+			fullDeltaNeeded ||= requestFullDelta;
+			this.uploadRejections.set(path, {
+				count,
+				requestedFullDelta: requestFullDelta || !!previous?.requestedFullDelta,
+			});
+			if (count >= 3 || (error.needsFullDelta && !requestFullDelta)) {
+				repeatedUploadRejections.push(path);
+				logger.error(`OneDrive repeatedly rejected the upload precondition for ${path}`, error);
+			}
+		}
 		const remoteFailures = failures.filter(({ operation, error }) =>
 			operation.direction === SyncDirection.DOWNLOAD ||
 			operation.direction === SyncDirection.CONFLICT ||
@@ -1688,8 +1714,8 @@ export class SyncEngine {
 					.filter((failure) => failure.error instanceof UploadSourceMissingError)
 					.map((failure) => failure.operation.path)
 			),
-			fullDeltaNeeded: failures.some(({ error }) =>
-				error instanceof TransferVersionChangedError && error.needsFullDelta),
+			fullDeltaNeeded,
+			repeatedUploadRejections,
 			staleTransferPaths: new Set(failures.filter(({ error }) =>
 				error instanceof TransferVersionChangedError).map(({ operation }) => operation.path)),
 			remoteRetryPaths: new Set(remoteFailures.map(({ operation }) => operation.remoteState?.path ?? operation.path)),
@@ -1883,7 +1909,37 @@ export class SyncEngine {
 				continue;
 			}
 
-			const remoteItem = remoteByPath.get(change.path);
+			let remoteItem = remoteByPath.get(change.path);
+			const tracked = this.stateManager.getFileState(change.path);
+			if (!remoteItem && tracked?.oneDriveId && !tracked.remoteETag &&
+				(change.type === LocalChangeType.MODIFY || change.type === LocalChangeType.CREATE)) {
+				try {
+					const item = await this.oneDriveClient.getItemById(tracked.oneDriveId);
+					const fold = (path: string) => normalizePath(path).normalize('NFC').toLowerCase();
+					const remotePath = this.remotePathToVaultPath(item);
+					const parent = item.parentReference?.path;
+					const equivalentPath = fold(remotePath) === fold(change.path) || (parent &&
+						fold(stripGraphPrefix(`${parent}/${item.name}`)) ===
+							fold(toOneDrivePath(change.path, this.remoteRootOnDrive)));
+					if (item.id !== tracked.oneDriveId || !item.file || item.deleted || !item.eTag || !equivalentPath) {
+						throw new Error('Could not verify the tracked OneDrive version at this path');
+					}
+					remoteItem = { ...item, __resolvedVaultPath: change.path };
+					// Retain this evidence for retry and avoid planning the same item under both spellings.
+					const observedIndex = remoteChanges.findIndex(({ id }) => id === item.id);
+					if (observedIndex === -1) {
+						remoteChanges.push(remoteItem);
+					} else {
+						remoteByPath.delete(this.remotePathToVaultPath(remoteChanges[observedIndex]));
+						remoteChanges[observedIndex] = remoteItem;
+					}
+					remoteByPath.set(change.path, remoteItem);
+				} catch (error) {
+					logger.error(`Could not verify the tracked OneDrive version for ${change.path}`, error);
+					comparisonFailures.add(change.path);
+					continue;
+				}
+			}
 			if (isFirstSync && change.type === LocalChangeType.CREATE && remoteItem && !remoteItem.deleted) {
 				// Ignore startup CREATE noise and let the remote-pass first-sync
 				// logic decide via size match / download.
@@ -2553,7 +2609,9 @@ export class SyncEngine {
 		const etag = operation.remoteState?.remoteETag ?? null;
 		let item: OneDriveItem;
 		try {
-			item = await this.fileOps.uploadFile(remotePath, content, undefined, etag);
+			item = etag && operation.remoteState?.oneDriveId
+				? await this.fileOps.uploadFile(remotePath, content, undefined, etag, operation.remoteState.oneDriveId)
+				: await this.fileOps.uploadFile(remotePath, content, undefined, etag);
 		} catch (error) {
 			const status = extractStatusCode(error);
 			if (status !== 412 && !(etag === null && status === 409)) throw error;
@@ -2574,6 +2632,7 @@ export class SyncEngine {
 			localContentHash: hashContent(new Uint8Array(content)),
 		});
 
+		this.uploadRejections.delete(operation.path);
 		logger.debug(`Uploaded ${operation.path} successfully`);
 	}
 

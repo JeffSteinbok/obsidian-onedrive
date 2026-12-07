@@ -43,7 +43,8 @@ export class ChunkUploader {
 		filePath: string,
 		content: ArrayBuffer,
 		onProgress?: (uploaded: number, total: number) => void,
-		ifMatch?: string | null
+		ifMatch?: string | null,
+		itemId?: string
 	): Promise<OneDriveItem> {
 		const fileSize = content.byteLength;
 
@@ -51,11 +52,11 @@ export class ChunkUploader {
 
 		// Use simple upload for small files
 		if (fileSize < SYNC_CONFIG.SMALL_FILE_THRESHOLD) {
-			return this.uploadSmallFile(filePath, content, ifMatch);
+			return this.uploadSmallFile(filePath, content, ifMatch, itemId);
 		}
 
 		// Use chunked upload for large files
-		return this.uploadLargeFile(filePath, content, onProgress, ifMatch);
+		return this.uploadLargeFile(filePath, content, onProgress, ifMatch, itemId);
 	}
 
 	/**
@@ -64,11 +65,13 @@ export class ChunkUploader {
 	 * Graph SDK's .put(), which internally calls Buffer.from() — a Node.js
 	 * built-in that is not available on Android / iOS.
 	 */
-	private async uploadSmallFile(filePath: string, content: ArrayBuffer, ifMatch?: string | null): Promise<OneDriveItem> {
+	private async uploadSmallFile(
+		filePath: string, content: ArrayBuffer, ifMatch?: string | null, itemId?: string
+	): Promise<OneDriveItem> {
 		logger.debug('Using simple upload for small file');
 
 		try {
-			const apiPath = this.client.buildEndpoint(filePath, 'content');
+			const apiPath = itemId ? `${this.client.getItemEndpoint(itemId)}/content` : this.client.buildEndpoint(filePath, 'content');
 			const conflictQuery = ifMatch === null ? '?@microsoft.graph.conflictBehavior=fail' : '';
 			const url = `${GRAPH_API_ENDPOINT}${apiPath}${conflictQuery}`;
 
@@ -109,7 +112,8 @@ export class ChunkUploader {
 		filePath: string,
 		content: ArrayBuffer,
 		onProgress?: (uploaded: number, total: number) => void,
-		ifMatch?: string | null
+		ifMatch?: string | null,
+		itemId?: string
 	): Promise<OneDriveItem> {
 		const fileSize = content.byteLength;
 		const chunkSize = calculateChunkSize(fileSize);
@@ -117,7 +121,7 @@ export class ChunkUploader {
 		logger.debug('Using chunked upload', { fileSize, chunkSize });
 
 		// Step 1: Create upload session
-		const session = await this.createUploadSession(filePath, ifMatch);
+		const session = await this.createUploadSession(filePath, ifMatch, itemId);
 
 		// Step 2: Upload chunks sequentially (Graph requires in-order ranges).
 		// If a chunk fails after its retries, consult the session's
@@ -178,12 +182,16 @@ export class ChunkUploader {
 	/**
 	 * Create an upload session
 	 */
-	private async createUploadSession(filePath: string, ifMatch?: string | null): Promise<OneDriveUploadSession> {
+	private async createUploadSession(
+		filePath: string, ifMatch?: string | null, itemId?: string
+	): Promise<OneDriveUploadSession> {
 		logger.debug('Creating upload session for:', filePath);
 
 		try {
 			const graphClient = this.client.getClient();
-			const apiPath = this.client.buildEndpoint(filePath, 'createUploadSession');
+			const apiPath = itemId
+				? `${this.client.getItemEndpoint(itemId)}/createUploadSession`
+				: this.client.buildEndpoint(filePath, 'createUploadSession');
 
 			return await retryWithBackoff<OneDriveUploadSession>(() => {
 				const request = graphClient.api(apiPath);

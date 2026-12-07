@@ -281,6 +281,11 @@ export class OneDriveClient {
 		}
 	}
 
+	/** Get file metadata through the active drive's item ID endpoint. */
+	async getItemById(itemId: string): Promise<OneDriveItem> {
+		return this.getGraph<OneDriveItem>(this.getItemEndpoint(itemId));
+	}
+
 	/**
 	 * List items in a folder (path relative to sync root)
 	 */

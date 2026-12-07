@@ -130,7 +130,7 @@ beforeEach(() => {
 describe('SyncEngine', () => {
 	let syncEngine: SyncEngine;
 	let mockFileOps: { uploadFile: Mock; downloadFile: Mock; deleteFile: Mock; moveFile: Mock; createFolder: Mock };
-	let mockClient: { getDelta: Mock; isSharedDrive: Mock };
+	let mockClient: { getDelta: Mock; getItemById: Mock; isSharedDrive: Mock };
 	let stateManager: SyncStateManager;
 	let conflictResolver: ConflictResolver;
 	let mockEventManager: {
@@ -207,6 +207,7 @@ describe('SyncEngine', () => {
 
 		mockClient = {
 			getDelta: vi.fn().mockResolvedValue({ items: [], deltaLink: 'delta-link-1' }),
+			getItemById: vi.fn(),
 			isSharedDrive: vi.fn().mockReturnValue(false),
 		};
 
@@ -1020,7 +1021,7 @@ describe('SyncEngine', () => {
 			candidate === path ? makeTFile(path, 10, 2) : null
 		);
 		mockEventManager.getDirtyFiles.mockReturnValue([{ path, type: LocalChangeType.MODIFY }]);
-		const remote = makeRemoteFile(path, { id: 'remote-id' });
+		const remote = makeRemoteFile(path, { id: 'remote-id', eTag: '"cloud-copy"' });
 		mockClient.getDelta.mockImplementation(async (cursor?: string) => ({
 			items: cursor === 'before' ? [remote] : [],
 			deltaLink: 'after',
@@ -1042,7 +1043,7 @@ describe('SyncEngine', () => {
 			candidate === path ? local : null
 		);
 		mockClient.getDelta.mockImplementation(async (cursor?: string) => ({
-			items: cursor ? [] : [makeRemoteFile('A.md'), makeRemoteFile(path, { size: 10 })],
+			items: cursor ? [] : [makeRemoteFile('A.md'), makeRemoteFile(path, { size: 10, eTag: '"local-copy"' })],
 			deltaLink: 'initial',
 		}));
 		mockFileOps.downloadFile.mockRejectedValue(new Error('download unavailable'));
@@ -1053,7 +1054,7 @@ describe('SyncEngine', () => {
 
 		local.stat.size = 20;
 		await syncEngine.performSync();
-		expect(mockFileOps.uploadFile).toHaveBeenCalledWith('/remote/root/local.md', expect.any(ArrayBuffer), undefined, null);
+		expect(mockFileOps.uploadFile).toHaveBeenCalledWith('/remote/root/local.md', expect.any(ArrayBuffer), undefined, '"local-copy"', `${path}-id`);
 		expect(mockFileOps.downloadFile.mock.calls).toEqual([['A.md-id'], ['A.md-id']]);
 	});
 
@@ -1495,7 +1496,7 @@ describe('SyncEngine', () => {
 
 				expect(mockApp.vault.adapter.writeBinary).not.toHaveBeenCalled();
 				expect(mockFileOps.uploadFile).toHaveBeenCalledExactlyOnceWith(
-					`/remote/root/${path}`, expect.any(ArrayBuffer), undefined, '"v2"'
+					`/remote/root/${path}`, expect.any(ArrayBuffer), undefined, '"v2"', 'remote-id'
 				);
 				expect(stateManager.getPendingRemoteItems()).toEqual([]);
 			}
@@ -1522,42 +1523,150 @@ describe('SyncEngine', () => {
 		})]);
 	});
 
-	it.each(['tracked eTag', 'legacy state'])(
-		're-plans a rejected upload using the next delta with %s',
-		async (kind) => {
-			const path = 'notes/test.md';
-			const oldETag = kind === 'tracked eTag' ? '"v1"' : undefined;
-			const local = makeTFile(path, 10, 2);
+
+	it.each(['Notes/café.md', 'notes/cafe\u0301.md'])(
+		'upgrades a tracked file lacking an eTag when OneDrive spells its path %s',
+		async (remotePath) => {
+			const path = 'Notes/café.md';
 			stateManager.setLastSyncTime(1);
 			stateManager.setDeltaLink('before', true);
-			const originalState = {
-				path, localMtime: 1, remoteHash: 'old', size: 10,
-				remoteModifiedTime: 1, oneDriveId: 'remote-id', remoteETag: oldETag,
-			};
-			stateManager.setFileState(path, originalState);
-			mockApp.vault.getAbstractFileByPath.mockImplementation((candidate: string) => candidate === path ? local : null);
-			mockEventManager.getDirtyFiles.mockReturnValue([{ path, type: LocalChangeType.MODIFY }]);
-			const remote = makeRemoteFile(path, { id: 'remote-id', eTag: '"v2"' });
-			mockClient.getDelta.mockResolvedValueOnce({ items: [], deltaLink: 'after' })
-				.mockResolvedValueOnce({ items: [remote], deltaLink: 'latest' });
-			mockFileOps.uploadFile.mockRejectedValueOnce(new OneDriveError('precondition failed', undefined, 412));
-
-			await syncEngine.performSync();
-
-			expect(mockFileOps.uploadFile).toHaveBeenCalledExactlyOnceWith(
-				'/remote/root/notes/test.md', expect.any(ArrayBuffer), undefined, oldETag ?? null
+			stateManager.setFileState(path, {
+				path, localMtime: 1, remoteHash: 'base-hash', size: 10,
+				remoteModifiedTime: 1, oneDriveId: 'remote-id',
+			});
+			mockApp.vault.getAbstractFileByPath.mockImplementation((candidate: string) =>
+				candidate === path ? makeTFile(path, 10, 2) : null
 			);
-			expect(mockEventManager.addDirtyFile).toHaveBeenCalledWith(path, 'modify');
-			expect(stateManager.getFileState(path)).toEqual(originalState);
-			expect(stateManager.getDeltaLink()).toBe(oldETag ? 'after' : undefined);
+			mockEventManager.getDirtyFiles.mockReturnValue([{ path, type: LocalChangeType.MODIFY }]);
+			mockClient.getItemById.mockResolvedValue(makeRemoteFile(remotePath, {
+				id: 'remote-id', eTag: '"v1"', file: { hashes: { quickXorHash: 'base-hash' } },
+			}));
 
 			await syncEngine.performSync();
 
-			expect(mockFileOps.uploadFile).toHaveBeenCalledTimes(1);
-			expect(mockApp.vault.adapter.writeBinary).toHaveBeenCalledWith(path, expect.any(ArrayBuffer));
-			expect(stateManager.getFileState(path)?.remoteETag).toBe('"v2"');
+			expect(mockClient.getItemById).toHaveBeenCalledExactlyOnceWith('remote-id');
+			expect(mockFileOps.uploadFile).toHaveBeenCalledExactlyOnceWith(
+				`/remote/root/${path}`, expect.any(ArrayBuffer), undefined, '"v1"', 'remote-id'
+			);
+			expect(stateManager.getDeltaLink()).toBe('delta-link-1');
 		}
 	);
+
+	it('re-plans a legacy upload as a conflict when the looked-up hash changed', async () => {
+		const path = 'notes/test.md';
+		stateManager.setLastSyncTime(1);
+		stateManager.setFileState(path, {
+			path, localMtime: 1, remoteHash: 'base-hash', size: 10,
+			remoteModifiedTime: 1, oneDriveId: 'remote-id',
+		});
+		mockApp.vault.getAbstractFileByPath.mockImplementation((candidate: string) =>
+			candidate === path ? makeTFile(path, 10, 2) : null
+		);
+		mockEventManager.getDirtyFiles.mockReturnValue([{ path, type: LocalChangeType.MODIFY }]);
+		mockClient.getItemById.mockResolvedValue(makeRemoteFile(path, {
+			id: 'remote-id', eTag: '"v2"', size: 10, lastModifiedDateTime: new Date(3).toISOString(),
+		}));
+
+		await syncEngine.performSync();
+
+		expect(mockClient.getItemById).toHaveBeenCalledExactlyOnceWith('remote-id');
+		expect(mockFileOps.uploadFile).not.toHaveBeenCalled();
+		expect(mockApp.vault.adapter.writeBinary).toHaveBeenCalledExactlyOnceWith(path, expect.any(ArrayBuffer));
+		expect(stateManager.getFileState(path)?.remoteETag).toBe('"v2"');
+	});
+
+	it('resets a delta once for a create-only 409 and reports a repeated rejection', async () => {
+		const path = 'notes/new.md';
+		stateManager.setLastSyncTime(1);
+		stateManager.setDeltaLink('before', true);
+		mockApp.vault.getAbstractFileByPath.mockImplementation((candidate: string) =>
+			candidate === path ? makeTFile(path, 10, 2) : null
+		);
+		mockEventManager.getDirtyFiles.mockReturnValue([{ path, type: LocalChangeType.CREATE }]);
+		mockFileOps.uploadFile.mockRejectedValue(new OneDriveError('name exists', undefined, 409));
+
+		await syncEngine.performSync();
+		expect(stateManager.getDeltaLink()).toBeUndefined();
+		expect(mockFileOps.uploadFile).toHaveBeenCalledExactlyOnceWith(
+			`/remote/root/${path}`, expect.any(ArrayBuffer), undefined, null
+		);
+
+		await syncEngine.performSync();
+		expect(stateManager.getDeltaLink()).toBe('delta-link-1');
+		expect(trackingNotice.calls.some(([message]) => message.includes(`repeatedly rejected the upload for ${path}`))).toBe(true);
+
+		await syncEngine.performSync();
+		expect(mockClient.getDelta.mock.calls.map(([cursor]) => cursor)).toEqual(['before', undefined, 'delta-link-1']);
+		expect(mockFileOps.uploadFile).toHaveBeenCalledTimes(3);
+	});
+
+	it('reports three consecutive 412 responses with a known eTag', async () => {
+		const path = 'notes/test.md';
+		stateManager.setLastSyncTime(1);
+		stateManager.setDeltaLink('before', true);
+		stateManager.setFileState(path, {
+			path, localMtime: 1, remoteHash: 'old', size: 10,
+			remoteModifiedTime: 1, oneDriveId: 'remote-id', remoteETag: '"v1"',
+		});
+		mockApp.vault.getAbstractFileByPath.mockImplementation((candidate: string) =>
+			candidate === path ? makeTFile(path, 10, 2) : null
+		);
+		mockEventManager.getDirtyFiles.mockReturnValue([{ path, type: LocalChangeType.MODIFY }]);
+		mockFileOps.uploadFile.mockRejectedValue(new OneDriveError('precondition failed', undefined, 412));
+		const rejectionNotices = () => trackingNotice.calls.filter(([message]) =>
+			message.includes(`repeatedly rejected the upload for ${path}`));
+
+		await syncEngine.performSync();
+		await syncEngine.performSync();
+		expect(rejectionNotices()).toHaveLength(0);
+
+		await syncEngine.performSync();
+		expect(rejectionNotices()).toHaveLength(1);
+		expect(stateManager.getDeltaLink()).toBe('delta-link-1');
+		expect(stateManager.getFileState(path)?.remoteETag).toBe('"v1"');
+		expect(mockFileOps.uploadFile).toHaveBeenCalledTimes(3);
+	});
+
+	it('queues a new conflict when a keep-local upload is rejected with 412', async () => {
+		const path = 'notes/test.md';
+		stateManager.setLastSyncTime(1);
+		stateManager.setDeltaLink('before', true);
+		stateManager.setFileState(path, {
+			path, localMtime: 1, remoteHash: 'base', size: 10,
+			remoteModifiedTime: 1, oneDriveId: 'remote-id', remoteETag: '"base"',
+		});
+		mockApp.vault.getAbstractFileByPath.mockImplementation((candidate: string) =>
+			candidate === path ? makeTFile(path, 10, 2) : null
+		);
+		mockEventManager.getDirtyFiles.mockReturnValue([{ path, type: LocalChangeType.MODIFY }]);
+		const queue = new ConflictQueue(mockApp as any, stateManager, mockEventManager as any, '.obsidian');
+		const engine = new SyncEngine(
+			mockApp as any, mockFileOps as any, mockClient as any, stateManager,
+			new ConflictResolver(ConflictResolutionStrategy.MANUAL), mockEventManager as any, '.obsidian',
+			{ remoteRoot: '/remote/root', conflictQueue: queue }
+		);
+		const item = (version: string) => makeRemoteFile(path, {
+			id: 'remote-id', eTag: version, size: 10, file: { hashes: { quickXorHash: version } },
+		});
+		mockClient.getDelta.mockResolvedValueOnce({ items: [item('"v1"')], deltaLink: 'first' })
+			.mockResolvedValueOnce({ items: [], deltaLink: 'second' })
+			.mockResolvedValueOnce({ items: [item('"v2"')], deltaLink: 'third' });
+		mockFileOps.uploadFile.mockRejectedValueOnce(new OneDriveError('precondition failed', undefined, 412));
+
+		await engine.performSync();
+		await queue.resolve(queue.getAll()[0].id, ConflictResolution.ACCEPT_CURRENT);
+		await engine.performSync();
+
+		expect(mockFileOps.uploadFile).toHaveBeenCalledExactlyOnceWith(
+			`/remote/root/${path}`, expect.any(ArrayBuffer), undefined, '"v1"', 'remote-id'
+		);
+		expect(queue.count).toBe(0);
+
+		await engine.performSync();
+
+		expect(queue.getAll()).toEqual([expect.objectContaining({ path, remoteETag: '"v2"' })]);
+		expect(mockFileOps.uploadFile).toHaveBeenCalledTimes(1);
+	});
 
 	it('guards a delete after an empty delta and waits for fresh evidence after 412', async () => {
 		const path = 'notes/test.md';
@@ -2179,6 +2288,7 @@ describe('SyncEngine', () => {
 			size: 10,
 			remoteModifiedTime: 200,
 			oneDriveId: 'config-id',
+			remoteETag: '"config-v1"',
 			localContentHash: 'previous-hash',
 		});
 		syncEngine = new SyncEngine(
@@ -2209,7 +2319,8 @@ describe('SyncEngine', () => {
 			'/remote/root/.obsidian/app.json',
 			expect.any(ArrayBuffer),
 			undefined,
-			null
+			'"config-v1"',
+			'config-id'
 		);
 		expect(stateManager.getFileState(configPath)).toMatchObject({
 			path: configPath,
@@ -2631,6 +2742,7 @@ describe('SyncEngine', () => {
 				size: original.byteLength,
 				remoteModifiedTime: 900,
 				oneDriveId: 'task-id',
+				remoteETag: '"task-v1"',
 				localContentHash: hashContent(original),
 				...overrides,
 			});
@@ -2655,7 +2767,7 @@ describe('SyncEngine', () => {
 
 			await syncEngine.performSync();
 
-			expect(mockFileOps.uploadFile).toHaveBeenCalledWith('/remote/root/notes/task.md', expect.any(ArrayBuffer), undefined, null);
+			expect(mockFileOps.uploadFile).toHaveBeenCalledWith('/remote/root/notes/task.md', expect.any(ArrayBuffer), undefined, '"task-v1"', 'task-id');
 		});
 
 		it('uploads a same-size edit whose content hash changed', async () => {
@@ -2664,7 +2776,7 @@ describe('SyncEngine', () => {
 
 			await syncEngine.performSync();
 
-			expect(mockFileOps.uploadFile).toHaveBeenCalledWith('/remote/root/notes/task.md', expect.any(ArrayBuffer), undefined, null);
+			expect(mockFileOps.uploadFile).toHaveBeenCalledWith('/remote/root/notes/task.md', expect.any(ArrayBuffer), undefined, '"task-v1"', 'task-id');
 			expect(stateManager.getFileState(path)?.localContentHash).toBe(hashContent(edited));
 		});
 
@@ -3857,7 +3969,7 @@ describe('SyncEngine reconcile to cloud', () => {
 		expect(uploadedPaths).toContain('/remote/root/D.md');
 		expect(uploadedPaths).toContain('/remote/root/C.md');
 		expect(mockFileOps.uploadFile).toHaveBeenCalledWith(
-			'/remote/root/C.md', expect.any(ArrayBuffer), undefined, '"cloud-c"'
+			'/remote/root/C.md', expect.any(ArrayBuffer), undefined, '"cloud-c"', 'C.md-id'
 		);
 		expect(uploadedPaths).not.toContain('/remote/root/A.md');
 
