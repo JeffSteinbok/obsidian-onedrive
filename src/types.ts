@@ -121,6 +121,7 @@ export interface SyncState {
 	obsidianDeltaLink?: string; // Separate delta cursor for .obsidian scope
 	// Scope used to detect paths entering sync on this device.
 	deviceSyncScope?: SyncScope;
+	ignoreRulesFingerprint?: string;
 }
 
 export interface FileState {
@@ -417,6 +418,7 @@ export interface PluginSettings {
 		pendingRemoteItems?: SyncState['pendingRemoteItems'];
 		pendingReconcileOperations?: SyncState['pendingReconcileOperations'];
 		deviceSyncScope?: SyncState['deviceSyncScope'];
+		ignoreRulesFingerprint?: string;
 	};
 	conflictQueue?: PersistedConflictQueue;
 
