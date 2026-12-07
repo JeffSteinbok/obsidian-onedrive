@@ -10,7 +10,8 @@ import { t } from '../i18n';
  * Large-delete warning modal
  *
  * Shown when a planned sync would delete more files than the configured
- * threshold. Gives the user three choices: proceed with the sync, cancel
+ * threshold or when an explicit reconcile has planned changes. Gives the
+ * user three choices: proceed with the sync, cancel
  * this sync, or cancel and disable the plugin so they can investigate.
  *
  * The modal returns the user's decision via a Promise; closing without
@@ -36,14 +37,74 @@ export class LargeDeleteWarningModal extends Modal {
 		contentEl.empty();
 		contentEl.addClass('onedrive-large-delete-modal');
 
+		const { reconcile } = this.info;
+		if (reconcile) {
+			const fromCloud = reconcile.direction === 'from-cloud';
+			const totalDeletes = this.info.localDeleteCount + this.info.remoteDeleteCount;
+			contentEl.createEl('h2', {
+				text: t(fromCloud ? 'reconcileModal.fromCloud' : 'reconcileModal.toCloud'),
+			});
+
+			const sections = [
+				{
+					label: fromCloud ? 'reconcileModal.deleteLocal' : 'reconcileModal.deleteRemote',
+					count: totalDeletes,
+					samples: fromCloud ? this.info.sampleLocalDeletes : this.info.sampleRemoteDeletes,
+				},
+				{
+					label: fromCloud ? 'reconcileModal.download' : 'reconcileModal.upload',
+					count: reconcile.addCount,
+					samples: reconcile.sampleAdds,
+				},
+				{
+					label: fromCloud ? 'reconcileModal.replaceLocal' : 'reconcileModal.replaceRemote',
+					count: reconcile.replaceCount,
+					samples: reconcile.sampleReplacements,
+				},
+			];
+			for (const { label, count, samples } of sections) {
+				contentEl.createEl('h3', { text: t(label, { count }) });
+				if (count > 0) {
+					this.renderSamples(contentEl, samples, count);
+				}
+			}
+		} else {
+			this.renderLargeDeleteWarning(contentEl, this.info.threshold);
+		}
+
+		new Setting(contentEl)
+			.addButton((b) =>
+				b
+					.setButtonText(t(reconcile ? 'reconcileModal.cancel' : 'largeDeleteModal.cancelSync'))
+					.setCta()
+					.onClick(() => {
+						this.decision = 'cancel';
+						this.close();
+					})
+			)
+			.addButton((b) =>
+				b.setButtonText(t('largeDeleteModal.disablePlugin')).onClick(() => {
+					this.decision = 'disable';
+					this.close();
+				})
+			)
+			.addButton((b) =>
+				b.setButtonText(t(reconcile ? 'reconcileModal.proceed' : 'largeDeleteModal.proceed')).onClick(() => {
+					this.decision = 'proceed';
+					this.close();
+				})
+			);
+	}
+
+	private renderLargeDeleteWarning(contentEl: HTMLElement, threshold: number) {
+		const total = this.info.localDeleteCount + this.info.remoteDeleteCount;
 		contentEl.createEl('h2', { text: t('largeDeleteModal.title') });
 
-		const total = this.info.localDeleteCount + this.info.remoteDeleteCount;
 		const summary = contentEl.createEl('p');
 		summary.setText(
 			t(total === 1 ? 'largeDeleteModal.summaryFile' : 'largeDeleteModal.summaryFiles', {
 				total,
-				threshold: this.info.threshold,
+				threshold,
 			})
 		);
 
@@ -73,29 +134,6 @@ export class LargeDeleteWarningModal extends Modal {
 
 		const hint = contentEl.createEl('p');
 		hint.setText(t('largeDeleteModal.hint'));
-
-		new Setting(contentEl)
-			.addButton((b) =>
-				b
-					.setButtonText(t('largeDeleteModal.cancelSync'))
-					.setCta()
-					.onClick(() => {
-						this.decision = 'cancel';
-						this.close();
-					})
-			)
-			.addButton((b) =>
-				b.setButtonText(t('largeDeleteModal.disablePlugin')).onClick(() => {
-					this.decision = 'disable';
-					this.close();
-				})
-			)
-			.addButton((b) =>
-				b.setButtonText(t('largeDeleteModal.proceed')).onClick(() => {
-					this.decision = 'proceed';
-					this.close();
-				})
-			);
 	}
 
 	private renderSamples(parent: HTMLElement, samples: string[], total: number) {

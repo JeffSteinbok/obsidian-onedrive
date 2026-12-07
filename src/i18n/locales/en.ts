@@ -205,6 +205,18 @@ export const en = {
 		remainingSample: '... and {{count}} more.',
 		remainingSamples: '... and {{count}} more.',
 	},
+	reconcileModal: {
+		fromCloud: 'Confirm reconcile from cloud',
+		toCloud: 'Confirm force upload to OneDrive',
+		deleteLocal: 'Delete from this vault ({{count}})',
+		deleteRemote: 'Delete from OneDrive ({{count}})',
+		download: 'Download to this vault ({{count}})',
+		upload: 'Upload to OneDrive ({{count}})',
+		replaceLocal: 'Replace in this vault ({{count}})',
+		replaceRemote: 'Replace on OneDrive ({{count}})',
+		cancel: 'Cancel',
+		proceed: 'Apply changes',
+	},
 	settings: {
 		auth: {
 			heading: 'Authentication',
@@ -374,12 +386,12 @@ export const en = {
 			},
 			reconcileFromCloud: {
 				name: 'Reconcile from cloud',
-				desc: 'Treat cloud as authoritative. Deletes local files that no longer exist in OneDrive and downloads anything missing. Use when Reset Sync Token has not cleared stale local files. Destructive — confirmation required for large deletes.',
+				desc: 'Treat cloud as authoritative. Deletes local files that no longer exist in OneDrive and downloads anything missing. Use when Reset Sync Token has not cleared stale local files. Planned changes require confirmation.',
 				button: 'Reconcile from cloud',
 			},
 			reconcileToCloud: {
 				name: 'Force upload local to cloud',
-				desc: 'Treat the local vault as authoritative. Uploads local files that differ from OneDrive and deletes remote files that no longer exist locally. Use to recover from cloud-side corruption or a bad sync. Destructive — confirmation required for large deletes.',
+				desc: 'Treat the local vault as authoritative. Uploads local files that differ from OneDrive and deletes remote files that no longer exist locally. Use to recover from cloud-side corruption or a bad sync. Planned changes require confirmation.',
 				button: 'Force upload local to cloud',
 			},
 			customClientId: {
@@ -418,8 +430,8 @@ export const en = {
 	},
 } as const;
 
-export type LocaleStrings = {
-	[Key in keyof typeof en]: StringLeafs<(typeof en)[Key]>;
-};
+type EnglishStrings = StringLeafs<typeof en>;
+export type LocaleStrings = Omit<EnglishStrings, 'reconcileModal'> &
+	Partial<Pick<EnglishStrings, 'reconcileModal'>>;
 
 type StringLeafs<T> = T extends string ? string : { [Key in keyof T]: StringLeafs<T[Key]> };

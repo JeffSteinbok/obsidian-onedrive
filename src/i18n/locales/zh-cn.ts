@@ -367,12 +367,12 @@ export const zhCn = {
 			},
 			reconcileFromCloud: {
 				name: '从云端校准',
-				desc: '以云端为准，删除 OneDrive 中已不存在的本地文件，并下载本地缺失的文件。Reset Sync Token 未清除本地旧文件时使用。可能删除文件，大量删除前会要求确认。',
+				desc: '以云端为准，删除 OneDrive 中已不存在的本地文件，并下载本地缺失的文件。Reset Sync Token 未清除本地旧文件时使用。执行计划中的更改前需要确认。',
 				button: '从云端校准',
 			},
 			reconcileToCloud: {
 				name: '强制上传本地到云端',
-				desc: '以本地为准，上传与 OneDrive 不同的本地文件，并删除本地已不存在的远程文件。用于从云端损坏或同步失败中恢复。可能删除文件，大量删除前会要求确认。',
+				desc: '以本地为准，上传与 OneDrive 不同的本地文件，并删除本地已不存在的远程文件。用于从云端损坏或同步失败中恢复。执行计划中的更改前需要确认。',
 				button: '强制上传本地到云端',
 			},
 			customClientId: {

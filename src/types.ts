@@ -203,13 +203,20 @@ export type SyncOperation = {
 	preserveRemoteCopyAt?: string;
 };
 
-export interface LargeDeleteWarningInfo {
+interface ReconcilePreview {
+	direction: 'from-cloud' | 'to-cloud';
+	addCount: number;
+	replaceCount: number;
+	sampleAdds: string[];
+	sampleReplacements: string[];
+}
+
+export type LargeDeleteWarningInfo = {
 	localDeleteCount: number; // files about to be deleted from the local vault (driven by remote)
 	remoteDeleteCount: number; // files about to be deleted from OneDrive (driven by local)
-	threshold: number;
 	sampleLocalDeletes: string[]; // up to 10 example paths
 	sampleRemoteDeletes: string[]; // up to 10 example paths
-}
+} & ({ threshold: number; reconcile?: never } | { reconcile: ReconcilePreview });
 
 export type LargeDeleteDecision = 'proceed' | 'cancel' | 'disable';
 

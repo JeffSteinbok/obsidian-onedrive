@@ -373,12 +373,12 @@ export const ja = {
 			},
 			reconcileFromCloud: {
 				name: 'クラウドから調整',
-				desc: 'クラウドを権威として扱う。OneDriveに存在しないローカルファイルを削除し、不足分をダウンロード。同期トークンのリセットで古いローカルファイルがクリアされない場合に使用。破壊的 — 大量削除には確認が必要。',
+				desc: 'クラウドを権威として扱う。OneDriveに存在しないローカルファイルを削除し、不足分をダウンロード。同期トークンのリセットで古いローカルファイルがクリアされない場合に使用。予定されている変更には確認が必要です。',
 				button: 'クラウドから調整',
 			},
 			reconcileToCloud: {
 				name: 'Force upload local to cloud',
-				desc: 'Treat the local vault as authoritative. Uploads local files that differ from OneDrive and deletes remote files that no longer exist locally. Use to recover from cloud-side corruption or a bad sync. Destructive — confirmation required for large deletes.',
+				desc: 'Treat the local vault as authoritative. Uploads local files that differ from OneDrive and deletes remote files that no longer exist locally. Use to recover from cloud-side corruption or a bad sync. Planned changes require confirmation.',
 				button: 'Force upload local to cloud',
 			},
 			customClientId: {
