@@ -154,7 +154,7 @@ jobs:
 
       - name: Generate build provenance predicate
         id: provenance
-        uses: actions/attest-build-provenance/predicate@1176ef556905f349f669722abf30bce1a6e16e01 # predicate@1.1.5
+        uses: actions/attest-build-provenance/predicate@9d57eef8c06cd9d6b433effeeb7a6a77b3ff94ad # predicate@1.1.5
 
       - name: Record tagged source in build provenance
         env:
