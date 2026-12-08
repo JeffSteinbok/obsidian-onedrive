@@ -11,7 +11,7 @@
 		"isolatedModules": true,
 		"strict": false,
 		"strictNullChecks": true,
-		"lib": ["DOM", "ES5", "ES6", "ES7"]
+		"lib": ["DOM", "ES5", "ES6", "ES7", "ES2022.Error"]
 	},
 	"include": ["**/*.ts", "vitest.config.mts"],
 	"exclude": ["node_modules", "dev", "tests"]

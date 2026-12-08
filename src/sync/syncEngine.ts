@@ -2528,7 +2528,7 @@ export class SyncEngine {
 			const stat = await this.app.vault.adapter.stat(path);
 			return stat?.type === 'file' ? { mtime: stat.mtime, size: stat.size } : null;
 		} catch (error) {
-			throw new Error(`Could not stat ${path}: ${String(error)}`);
+			throw new Error(`Could not stat ${path}: ${String(error)}`, { cause: error });
 		}
 	}
 

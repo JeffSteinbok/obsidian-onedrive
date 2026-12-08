@@ -4,6 +4,10 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      # typescript-eslint 8.x supports TypeScript <6.1 only. Remove when it supports 7.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
     groups:
       development:
         dependency-type: development
