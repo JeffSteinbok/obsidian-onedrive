@@ -3763,7 +3763,7 @@ export class SyncEngine {
 		const fingerprint = hashContent(
 			new TextEncoder().encode(
 				JSON.stringify([
-					1, // Bump when the matcher semantics change.
+					2, // Bump when matcher semantics change, including dependency updates.
 					SyncEngine.DEFAULT_IGNORE_PATTERNS,
 					rules,
 				])
