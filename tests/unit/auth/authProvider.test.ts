@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { OneDriveAuthProvider } from '../../../src/auth/authProvider';
-import type { DeviceCodeFlowClient } from '../../../src/auth/deviceCodeFlow';
+import { mockRequestUrl } from '../../setup';
+import { DeviceCodeFlowClient } from '../../../src/auth/deviceCodeFlow';
 import { AuthenticationError, OneDriveError } from '../../../src/types';
 import type { TokenStorage } from '../../../src/auth/tokenStorage';
 
@@ -108,6 +109,25 @@ describe('OneDriveAuthProvider', () => {
 			'fresh-access-token',
 		]);
 		expect(tokenStorage.setTokens).toHaveBeenCalledOnce();
+	});
+
+	it.each([
+		{ status: 400, body: { error_description: 'invalid_grant' }, prompts: 0 },
+		{ status: 401, body: { error: '', error_description: 'interaction_required' }, prompts: 0 },
+		{ status: 401, body: { error: 'invalid_grant' }, prompts: 1 },
+		{ status: 429, body: { error: 'invalid_grant' }, prompts: 0 },
+	])('prompts $prompts times for HTTP $status with $body', async ({ status, body, prompts }) => {
+		const { provider, deviceCodeClient, onAuthRequired } = createProvider();
+		const client = new DeviceCodeFlowClient();
+		deviceCodeClient.refreshToken.mockImplementation(client.refreshToken.bind(client));
+		mockRequestUrl.mockResolvedValueOnce({ status, text: JSON.stringify(body) });
+
+		await Promise.all([
+			expect(provider.getAccessToken()).rejects.toBeInstanceOf(OneDriveError),
+			expect(provider.getAccessToken()).rejects.toBeInstanceOf(OneDriveError),
+		]);
+		expect(mockRequestUrl).toHaveBeenCalledOnce();
+		expect(onAuthRequired).toHaveBeenCalledTimes(prompts);
 	});
 
 	it.each([
