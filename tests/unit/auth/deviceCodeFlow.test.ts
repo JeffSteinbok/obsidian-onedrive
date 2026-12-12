@@ -209,6 +209,7 @@ describe('DeviceCodeFlowClient', () => {
 		expect(mockRequestUrl).toHaveBeenCalledWith(
 			expect.objectContaining({
 				url: 'https://login.microsoftonline.com/consumers/oauth2/v2.0/token',
+				throw: false,
 			})
 		);
 	});
@@ -272,7 +273,7 @@ describe('DeviceCodeFlowClient', () => {
 		mockRequestUrl.mockRejectedValue(new Error('connection lost'));
 
 		await expect(new DeviceCodeFlowClient().refreshToken('old-rt')).rejects.toMatchObject({
-			name: 'AuthenticationError',
+			name: 'OneDriveError',
 			message: 'Failed to refresh token: connection lost',
 		});
 	});

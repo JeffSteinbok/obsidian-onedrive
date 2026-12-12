@@ -110,30 +110,41 @@ describe('OneDriveAuthProvider', () => {
 		expect(tokenStorage.setTokens).toHaveBeenCalledOnce();
 	});
 
-	// Record today's callback behavior for both failures. Error classification is tracked in #229.
 	it.each([
-		['network error', new Error('connection lost')],
-		['invalid_grant', new OneDriveError('refresh token revoked', 'invalid_grant', 400)],
-	])(
-		'rejects concurrent callers after a %s and permits the next refresh',
-		async (_scenario, error) => {
-			const { provider, tokenStorage, deviceCodeClient, onAuthRequired } = createProvider();
-			deviceCodeClient.refreshToken
-				.mockRejectedValueOnce(error)
-				.mockResolvedValueOnce(refreshedTokens);
+		new Error('net::ERR_TIMED_OUT'),
+		new OneDriveError('server unavailable', 'invalid_grant', 503),
+		new OneDriveError('throttled', 'rate_limit', 429),
+		new OneDriveError('misconfigured', 'invalid_client', 400),
+	])('keeps tokens and retries without prompting after $message', async (error) => {
+		const { provider, tokenStorage, deviceCodeClient, onAuthRequired } = createProvider();
+		deviceCodeClient.refreshToken
+			.mockRejectedValueOnce(error)
+			.mockResolvedValueOnce(refreshedTokens);
 
-			const first = provider.getAccessToken();
-			const second = provider.getAccessToken();
+		await expect(provider.getAccessToken()).rejects.toBe(error);
+		expect(onAuthRequired).not.toHaveBeenCalled();
+		expect(tokenStorage.setTokens).not.toHaveBeenCalled();
+		expect(tokenStorage.getAccessToken()).toBe('old-access-token');
+
+		await expect(provider.getAccessToken()).resolves.toBe('fresh-access-token');
+		expect(deviceCodeClient.refreshToken).toHaveBeenNthCalledWith(2, 'old-refresh-token');
+	});
+
+	it.each(['invalid_grant', 'interaction_required', 'expired_token', 'token_expired'])(
+		'requests sign-in once for concurrent callers after %s',
+		async (code) => {
+			const { provider, tokenStorage, deviceCodeClient, onAuthRequired } = createProvider();
+			deviceCodeClient.refreshToken.mockRejectedValue(
+				new OneDriveError('refresh rejected', code, 400)
+			);
+
 			await Promise.all([
-				expect(first).rejects.toBeInstanceOf(AuthenticationError),
-				expect(second).rejects.toBeInstanceOf(AuthenticationError),
+				expect(provider.getAccessToken()).rejects.toBeInstanceOf(AuthenticationError),
+				expect(provider.getAccessToken()).rejects.toBeInstanceOf(AuthenticationError),
 			]);
+			expect(deviceCodeClient.refreshToken).toHaveBeenCalledOnce();
 			expect(onAuthRequired).toHaveBeenCalledOnce();
 			expect(tokenStorage.setTokens).not.toHaveBeenCalled();
-
-			await expect(provider.getAccessToken()).resolves.toBe('fresh-access-token');
-			expect(deviceCodeClient.refreshToken).toHaveBeenCalledTimes(2);
-			expect(onAuthRequired).toHaveBeenCalledOnce();
 		}
 	);
 

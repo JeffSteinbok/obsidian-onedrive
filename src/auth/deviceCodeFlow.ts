@@ -292,6 +292,7 @@ export class DeviceCodeFlowClient {
 			const response = await requestUrl({
 				url: this.endpoints.TOKEN,
 				method: 'POST',
+				throw: false,
 				headers: {
 					'Content-Type': 'application/x-www-form-urlencoded',
 				},
@@ -303,7 +304,7 @@ export class DeviceCodeFlowClient {
 			});
 
 			if (response.status !== 200) {
-				throw parseHttpError(response.status, response.text);
+				throw parseHttpError(response.status, response.text, response.headers);
 			}
 
 			const data = response.json as unknown as TokenResponse;
@@ -314,7 +315,7 @@ export class DeviceCodeFlowClient {
 			if (error instanceof OneDriveError) {
 				throw error;
 			}
-			throw new AuthenticationError(
+			throw new OneDriveError(
 				`Failed to refresh token: ${error instanceof Error ? error.message : 'Unknown error'}`
 			);
 		}
