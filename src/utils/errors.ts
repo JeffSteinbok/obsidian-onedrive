@@ -6,7 +6,7 @@ import { requestUrl, RequestUrlParam, RequestUrlResponse } from 'obsidian';
 import { AuthenticationError, RateLimitError, OneDriveError } from '../types';
 
 interface ParsedHttpErrorBody {
-	error?: string;
+	error?: unknown;
 	error_description?: string;
 	message?: string;
 	retry_after?: unknown;
@@ -45,7 +45,8 @@ export function parseHttpError(
 	const headerRetryAfter = parseRetryAfterHeader(headers);
 	try {
 		const json = JSON.parse(body) as ParsedHttpErrorBody;
-		const errorCode = json.error || json.error_description || 'unknown_error';
+		// Only the OAuth error field can authorize a sign-in prompt. Descriptions are display text.
+		const errorCode = typeof json.error === 'string' && json.error ? json.error : 'unknown_error';
 		const errorMessage = json.error_description || json.message || 'Unknown error occurred';
 
 		if (status === 401) {
