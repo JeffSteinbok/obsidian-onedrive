@@ -41,7 +41,7 @@ import { TokenStorage } from './tokenStorage';
 import { DeviceCodeFlowClient } from './deviceCodeFlow';
 import { SYNC_CONFIG } from '../constants';
 import { logger } from '../utils/logger';
-import { AuthenticationError } from '../types';
+import { AuthenticationError, OneDriveError } from '../types';
 
 /**
  * Custom auth provider that manages token lifecycle
@@ -119,7 +119,18 @@ export class OneDriveAuthProvider implements AuthenticationProvider {
 		} catch (error) {
 			logger.error('Failed to refresh access token:', error);
 
-			// Trigger re-authentication if available
+			// Only an explicit OAuth rejection warrants interrupting the user.
+			// Leave credentials untouched on transport, throttling and server errors.
+			if (
+				!this.isCurrent() ||
+				!(error instanceof OneDriveError) ||
+				(error.statusCode !== 400 && error.statusCode !== 401) ||
+				!['invalid_grant', 'interaction_required', 'expired_token', 'token_expired'].includes(
+					error.code ?? ''
+				)
+			) {
+				throw error;
+			}
 			if (this.onAuthRequired) {
 				await this.onAuthRequired();
 			}

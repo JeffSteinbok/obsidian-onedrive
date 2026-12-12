@@ -90,6 +90,8 @@ export default class OneDriveSyncPlugin extends Plugin {
 	// account type with no usable tenant ID). We fail closed rather than fall
 	// back to a different authority.
 	private deviceCodeClient?: DeviceCodeFlowClient;
+	private authenticationPromise?: Promise<void>;
+	private deviceCodeModal?: DeviceCodeModal;
 	private authProvider?: OneDriveAuthProvider;
 	private oneDriveClient?: OneDriveClient;
 	private fileOps?: FileOperations;
@@ -325,7 +327,7 @@ export default class OneDriveSyncPlugin extends Plugin {
 		this.unloaded = true;
 		logger.info('Unloading OneDrive Sync plugin');
 		this.hideMobileProgressNotice();
-		this.deviceCodeClient?.cancelPolling();
+		this.cancelAuthentication();
 		this.stopSyncScheduling();
 		logger.info('OneDrive Sync plugin unloaded');
 		logger.setVaultLogHook(null);
@@ -368,7 +370,8 @@ export default class OneDriveSyncPlugin extends Plugin {
 				this.tokenStorage,
 				deviceCodeClient,
 				async () => {
-					if (this.unloaded || this.authProvider !== authProvider) return;
+					if (this.unloaded || this.authProvider !== authProvider || this.authenticationPromise)
+						return;
 					// Re-authentication callback
 					new Notice(t('notices.auth.expired'));
 					await this.authenticate();
@@ -602,7 +605,7 @@ export default class OneDriveSyncPlugin extends Plugin {
 	 * presented to a different one.
 	 */
 	async invalidateCredentialsForIdentityChange(): Promise<void> {
-		this.deviceCodeClient?.cancelPolling();
+		this.cancelAuthentication();
 		this.deviceCodeClient = undefined;
 		if (!this.tokenStorage.hasTokens() && !this.settings.connectedUser) {
 			return;
@@ -650,7 +653,7 @@ export default class OneDriveSyncPlugin extends Plugin {
 				return;
 			}
 
-			this.deviceCodeClient?.cancelPolling();
+			this.cancelAuthentication();
 			this.deviceCodeClient = undefined;
 			this.stopSyncScheduling();
 
@@ -675,6 +678,27 @@ export default class OneDriveSyncPlugin extends Plugin {
 	 * Authenticate with OneDrive using Device Code Flow
 	 */
 	async authenticate(): Promise<void> {
+		if (!this.authenticationPromise) {
+			const flow = this.runAuthentication().finally(() => {
+				if (this.authenticationPromise === flow) {
+					this.authenticationPromise = undefined;
+					this.deviceCodeModal?.close();
+					this.deviceCodeModal = undefined;
+				}
+			});
+			this.authenticationPromise = flow;
+		}
+		return this.authenticationPromise;
+	}
+
+	private cancelAuthentication(): void {
+		this.deviceCodeClient?.cancelPolling();
+		this.authenticationPromise = undefined;
+		this.deviceCodeModal?.close();
+		this.deviceCodeModal = undefined;
+	}
+
+	private async runAuthentication(): Promise<void> {
 		if (this.unloaded || this.isChangingFolder) return;
 		let client: DeviceCodeFlowClient | undefined;
 		logger.info('Starting authentication flow');
@@ -686,9 +710,6 @@ export default class OneDriveSyncPlugin extends Plugin {
 			if (this.settings.accountType === 'tenant' && !this.settings.tenantId?.trim()) {
 				throw new Error(t('notices.auth.tenantIdRequired'));
 			}
-
-			// Cancel any in-progress polling from a previous auth attempt
-			this.deviceCodeClient?.cancelPolling();
 
 			// Recreate the client so it picks up the current identity settings
 			client = this.buildDeviceCodeClient();
@@ -702,7 +723,7 @@ export default class OneDriveSyncPlugin extends Plugin {
 				(userCode, verificationUri) => {
 					if (this.unloaded || client !== this.deviceCodeClient) return;
 					// Show device code modal
-					const modal = new DeviceCodeModal(
+					this.deviceCodeModal = new DeviceCodeModal(
 						this.app,
 						userCode,
 						verificationUri,
@@ -713,7 +734,7 @@ export default class OneDriveSyncPlugin extends Plugin {
 							modalClosed = true;
 						}
 					);
-					modal.open();
+					this.deviceCodeModal.open();
 				},
 				() => {
 					// Polling callback - user hasn't completed yet
@@ -783,7 +804,7 @@ export default class OneDriveSyncPlugin extends Plugin {
 		logger.info('Disconnecting from OneDrive');
 
 		// Cancel any in-progress auth polling
-		this.deviceCodeClient?.cancelPolling();
+		this.cancelAuthentication();
 		this.deviceCodeClient = undefined;
 
 		// Stop event manager

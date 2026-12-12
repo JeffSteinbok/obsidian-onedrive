@@ -93,6 +93,7 @@ const mocks = vi.hoisted(() => {
 	const largeDeleteModal = { open: vi.fn() };
 
 	const deviceCodeModal = {
+		close: vi.fn(),
 		open: vi.fn(),
 	};
 
@@ -1159,6 +1160,33 @@ describe('OneDriveSyncPlugin', () => {
 		await plugin.invalidateCredentialsForIdentityChange();
 
 		expect(mocks.tokenStorage.clearTokens).not.toHaveBeenCalled();
+	});
+
+	it('shares one device-code modal until authentication settles and permits retry', async () => {
+		await plugin.onload();
+		let rejectFlow!: (error: Error) => void;
+		mocks.deviceCodeClient.authenticate.mockImplementationOnce((showCode) => {
+			showCode('ABCD', 'https://example.com');
+			return new Promise((_, reject) => {
+				rejectFlow = reject;
+			});
+		});
+
+		const first = plugin.authenticate();
+		const second = plugin.authenticate();
+		expect(mocks.deviceCodeClient.authenticate).toHaveBeenCalledOnce();
+		expect(mocks.deviceCodeModal.open).toHaveBeenCalledOnce();
+
+		rejectFlow(new Error('expired'));
+		await Promise.all([
+			expect(first).rejects.toThrow('expired'),
+			expect(second).rejects.toThrow('expired'),
+		]);
+		expect(mocks.deviceCodeModal.close).toHaveBeenCalledOnce();
+
+		mocks.deviceCodeClient.authenticate.mockRejectedValueOnce(new Error('retry'));
+		await expect(plugin.authenticate()).rejects.toThrow('retry');
+		expect(mocks.deviceCodeClient.authenticate).toHaveBeenCalledTimes(2);
 	});
 
 	it('authenticate refuses to start for a work/school account with no custom client ID', async () => {
