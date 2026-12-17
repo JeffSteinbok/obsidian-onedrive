@@ -1,10 +1,21 @@
 name: Release Automation - Beta Pre-Release (patch-beta / minor-beta / major-beta)
 
+# Beta releases are two phases and never push to main:
+#   prepare: open a release/<beta-version> PR that only bumps manifest-beta.json.
+#   publish: after that PR is merged and main is green, tag the merged commit and publish a prerelease.
 on:
   workflow_dispatch:
     inputs:
+      phase:
+        description: 'Prepare a beta version PR, or publish the merged beta'
+        required: true
+        type: choice
+        options:
+          - prepare
+          - publish
+        default: prepare
       bump_type:
-        description: 'Beta version bump type'
+        description: 'Beta version bump type (prepare only)'
         required: true
         type: choice
         options:
@@ -16,222 +27,129 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: beta-release
+  cancel-in-progress: false
+
 jobs:
-  test:
+  prepare:
+    name: prepare
+    if: github.event.inputs.phase == 'prepare' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
           cache: 'npm'
-      - run: npm ci
-      - run: npm run lint
-      - run: npm run build
-      - run: npx vitest run
 
-  prerelease:
-    needs: test
+      - name: Create beta version branch
+        id: version
+        env:
+          BUMP_TYPE: ${{ github.event.inputs.bump_type }}
+        run: |
+          set -euo pipefail
+          VERSION=$(node scripts/next-beta-version.mjs "$BUMP_TYPE")
+          BRANCH="release/$VERSION"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch -c "$BRANCH"
+          git add manifest-beta.json
+          git commit -m "chore: beta release $VERSION"
+          git push origin "HEAD:refs/heads/$BRANCH"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
+
+      - name: Open beta version PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          BRANCH: ${{ steps.version.outputs.branch }}
+        run: |
+          set -euo pipefail
+          if ! gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$BRANCH" \
+            --title "chore: beta release $VERSION" \
+            --body "Beta version bump for $VERSION. Merge only after the gate check passes, then run the beta workflow with phase publish."; then
+            echo "::error::Could not open the version PR. Open a PR from $BRANCH to main with an authorized account; do not rerun prepare."
+            exit 1
+          fi
+          gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH"
+
+  publish:
+    name: publish
+    if: github.event.inputs.phase == 'publish' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
     permissions:
       contents: write
+      pull-requests: read
       id-token: write
       attestations: write
-    runs-on: ubuntu-latest
     steps:
-      - name: Checkout main branch
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with:
-          ref: ${{ github.ref == 'refs/heads/main' && github.sha || 'main' }}
-          token: ${{ secrets.PAT_TOKEN }}
           fetch-depth: 0
-
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
           cache: 'npm'
-
-      - name: Configure Git
-        run: |
-          git config --local user.email "github-actions[bot]@users.noreply.github.com"
-          git config --local user.name "github-actions[bot]"
-
-      - name: Bump beta version
-        id: bump
-        run: |
-          BUMP_TYPE="${{ github.event.inputs.bump_type }}"
-
-          # Read current beta version from manifest-beta.json
-          CURRENT=$(node -p "require('./manifest-beta.json').version")
-          echo "Current beta version: $CURRENT"
-
-          # Parse the current version components
-          # Expected format: X.Y.Z-beta.N or X.Y.Z (if first beta)
-          STABLE_VERSION=$(node -p "require('./manifest.json').version")
-
-          if [[ "$BUMP_TYPE" == "minor-beta" ]]; then
-            # Bump minor from stable, start beta.0
-            NEW_VERSION=$(node -p "
-              const [major, minor] = '$STABLE_VERSION'.split('.');
-              major + '.' + (parseInt(minor)+1) + '.0-beta.0'
-            ")
-          elif [[ "$BUMP_TYPE" == "major-beta" ]]; then
-            # Bump major from stable, start beta.0
-            NEW_VERSION=$(node -p "
-              const [major] = '$STABLE_VERSION'.split('.');
-              (parseInt(major)+1) + '.0.0-beta.0'
-            ")
-          else
-            # Increment beta number if ahead of stable, otherwise start beta.0 from next patch
-            NEW_VERSION=$(node -p "
-              const stable = '$STABLE_VERSION';
-              const current = '$CURRENT';
-              const betaMatch = current.match(/^(.+)-beta\.(\d+)$/);
-              const betaBase = betaMatch ? betaMatch[1] : current;
-              const compareParts = (a, b) => {
-                const pa = a.split('.').map(Number);
-                const pb = b.split('.').map(Number);
-                for (let i = 0; i < 3; i++) {
-                  if (pa[i] > pb[i]) return 1;
-                  if (pa[i] < pb[i]) return -1;
-                }
-                return 0;
-              };
-              if (betaMatch && compareParts(betaBase, stable) > 0) {
-                betaMatch[1] + '-beta.' + (parseInt(betaMatch[2])+1);
-              } else {
-                const [major, minor, patch] = stable.split('.');
-                major + '.' + minor + '.' + (parseInt(patch)+1) + '-beta.0';
-              }
-            ")
-          fi
-
-          echo "New beta version: $NEW_VERSION"
-          echo "version=$NEW_VERSION" >> $GITHUB_OUTPUT
-
-          # Update manifest-beta.json only
-          node -e "
-            const fs = require('fs');
-            const m = JSON.parse(fs.readFileSync('manifest-beta.json', 'utf8'));
-            m.version = '$NEW_VERSION';
-            fs.writeFileSync('manifest-beta.json', JSON.stringify(m, null, '\t') + '\n');
-          "
-
-      - name: Commit beta version and prepare source
-        id: source
-        env:
-          TRIGGER_REF: ${{ github.ref }}
-          TRIGGER_SHA: ${{ github.sha }}
-          VERSION: ${{ steps.bump.outputs.version }}
-        run: |
-          echo "base=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          git add manifest-beta.json
-          git commit -m "Beta pre-release $VERSION"
-          echo "main=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-
-          if [[ "$TRIGGER_REF" != "refs/heads/main" ]]; then
-            # The test job checked out the dispatch SHA, even if the branch has moved since.
-            if ! git cat-file -e "$TRIGGER_SHA^{commit}"; then
-              git fetch origin "$TRIGGER_SHA"
-            fi
-            # Keep the merged code reachable through the beta tag only.
-            git switch --detach
-            git merge --no-ff -m "Merge dispatch commit for beta $VERSION" "$TRIGGER_SHA" || {
-              echo "::error::Merge conflict - merge the triggering branch with main before dispatching again."
-              exit 1
-            }
-          fi
-
-          git tag "$VERSION"
-          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-
       - run: npm ci
+
+      - name: Verify the merged beta PR and main checks
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION=$(node -p "require('./manifest-beta.json').version")
+          [[ "$VERSION" == *-beta.* ]] || { echo "::error::manifest-beta.json is not a beta version ($VERSION). Prepare a beta first."; exit 1; }
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          [[ "$(git ls-remote origin refs/heads/main | cut -f1)" == "$GITHUB_SHA" ]]
+          if [[ -n "$(git ls-remote --tags origin "refs/tags/$VERSION")" ]]; then
+            echo "::error::Tag $VERSION already exists. Prepare a new beta instead."
+            exit 1
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" \
+            | jq -e --arg version "$VERSION" --arg sha "$GITHUB_SHA" \
+              'any(.[]; .merged_at != null and .merge_commit_sha == $sha and .base.ref == "main" and .head.ref == ("release/" + $version))' >/dev/null \
+            || { echo "::error::main is not the merge of the release/$VERSION PR. Merge the beta version PR first."; exit 1; }
+          for attempt in $(seq 1 30); do
+            gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?per_page=100" \
+              | jq '[.[].check_runs[] | select(.name != "publish")]' > "$RUNNER_TEMP/checks.json"
+            if jq -e 'length > 0 and all(.[]; .status == "completed")' "$RUNNER_TEMP/checks.json" >/dev/null; then break; fi
+            [[ "$attempt" == 30 ]] && { echo "::error::Checks on main did not finish."; exit 1; }
+            sleep 20
+          done
+          jq -e 'all(.[]; .conclusion == "success" or .conclusion == "skipped")' "$RUNNER_TEMP/checks.json" >/dev/null \
+            || { echo "::error::A check on main did not succeed."; jq -r '.[] | "\(.name): \(.conclusion)"' "$RUNNER_TEMP/checks.json"; exit 1; }
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Build
         run: npm run build
 
-      - name: Prepare beta manifest for release
+      - name: Use the beta manifest as the release manifest
         run: cp manifest-beta.json manifest.json
 
-      - name: Generate build provenance predicate
-        id: provenance
-        uses: actions/attest-build-provenance/predicate@1176ef556905f349f669722abf30bce1a6e16e01 # predicate@1.1.5
-
-      - name: Record tagged source in build provenance
-        env:
-          PREDICATE: ${{ steps.provenance.outputs.predicate }}
-          SOURCE_COMMIT: ${{ steps.source.outputs.commit }}
-          VERSION: ${{ steps.bump.outputs.version }}
-        run: |
-          jq --arg uri "git+${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}@refs/tags/$VERSION" \
-            --arg commit "$SOURCE_COMMIT" \
-            '.buildDefinition.resolvedDependencies += [{uri: $uri, digest: {gitCommit: $commit}}]' \
-            <<< "$PREDICATE" > "$RUNNER_TEMP/beta-provenance.json"
-
       - name: Attest build artifacts
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        uses: actions/attest-build-provenance@v4
         with:
-          predicate-type: ${{ steps.provenance.outputs.predicate-type }}
-          predicate-path: ${{ runner.temp }}/beta-provenance.json
           subject-path: |
             main.js
             manifest.json
             styles.css
 
-      - name: Push beta version and tag atomically
+      - name: Tag main and publish prerelease
         env:
-          BASE_COMMIT: ${{ steps.source.outputs.base }}
-          MAIN_COMMIT: ${{ steps.source.outputs.main }}
-          SOURCE_COMMIT: ${{ steps.source.outputs.commit }}
-          VERSION: ${{ steps.bump.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          branch_ref="refs/heads/main"
-          tag_ref="refs/tags/$VERSION"
-
-          for attempt in 1 2 3; do
-            # The lease also rejects a branch rewind, which could otherwise fast-forward.
-            if output=$(LC_ALL=C git push --porcelain --atomic --no-follow-tags \
-              --force-with-lease="$branch_ref:$BASE_COMMIT" origin "$MAIN_COMMIT:$branch_ref" "$tag_ref" 2>&1); then
-              printf '%s\n' "$output"
-              exit 0
-            fi
-            printf '%s\n' "$output"
-
-            if remote_refs=$(git ls-remote --refs origin "$branch_ref" "$tag_ref"); then
-              remote_branch=$(awk -v ref="$branch_ref" '$2 == ref { print $1 }' <<< "$remote_refs")
-              remote_tag=$(awk -v ref="$tag_ref" '$2 == ref { print $1 }' <<< "$remote_refs")
-              # The server may have accepted both refs before the connection dropped.
-              if [[ "$remote_branch" == "$MAIN_COMMIT" && "$remote_tag" == "$SOURCE_COMMIT" ]]; then
-                exit 0
-              fi
-              if [[ "$remote_branch" != "$BASE_COMMIT" ]]; then
-                echo "::error::$branch_ref moved since checkout. Dispatch a new release from the current branch."
-                exit 1
-              fi
-              if [[ -n "$remote_tag" ]]; then
-                echo "::error::$tag_ref already exists on origin."
-                exit 1
-              fi
-            fi
-
-            # Retry the observed generic server refusal and transient transport failures.
-            if [[ "$attempt" == 3 ]] || ! grep -Eq '\[remote rejected\] \(failed\)$|HTTP (408|429|50[0234])([[:space:]]|$)|returned error: (408|429|50[0234])$|Connection (reset|timed out)|remote end hung up unexpectedly|unexpected disconnect' <<< "$output"; then
-              echo "::error::Atomic push of $branch_ref and $tag_ref failed."
-              exit 1
-            fi
-            sleep "$((attempt * 5))"
-          done
-
-      - name: Create GitHub Pre-release
-        uses: softprops/action-gh-release@v3
-        with:
-          tag_name: ${{ steps.bump.outputs.version }}
-          name: "Beta ${{ steps.bump.outputs.version }}"
-          prerelease: true
-          generate_release_notes: true
-          body: |
-            Built from `${{ github.ref_name }}` at dispatch commit `${{ github.sha }}`.
-            Tagged build source: `${{ steps.source.outputs.commit }}`.
-          files: |
-            main.js
-            manifest.json
-            styles.css
+          set -euo pipefail
+          [[ "$(git ls-remote origin refs/heads/main | cut -f1)" == "$GITHUB_SHA" ]]
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git tag "$VERSION" "$GITHUB_SHA"
+          git push origin "refs/tags/$VERSION"
+          gh release create "$VERSION" --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease --generate-notes --title "Beta $VERSION" main.js manifest.json styles.css

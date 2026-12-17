@@ -50,59 +50,49 @@ obsidian-onedrive/
 
 ## Release Workflows
 
+Releases never push to `main`. Each one has two phases, run from `main`: **prepare** opens a version-bump pull request, and **publish** tags the merged commit and uploads the assets. The `gate` check is the only required check. For a diff that touches only version fields it validates the version files and skips the full test jobs; any other change must pass all of them.
+
 ### Stable Releases
 
-Dispatch the release workflow from `main`. A dispatch from any other ref fails before checkout.
+1. Prepare the version PR:
 
-```bash
-gh workflow run release.yml --ref main -f bump_type=patch   # Bug fixes (1.2.3 → 1.2.4)
-gh workflow run release.yml --ref main -f bump_type=minor   # New features (1.2.3 → 1.3.0)
-gh workflow run release.yml --ref main -f bump_type=major   # Breaking changes (1.2.3 → 2.0.0)
-```
+   ```bash
+   gh workflow run release.yml --ref main -f phase=prepare -f bump_type=patch   # Bug fixes (1.2.3 → 1.2.4)
+   gh workflow run release.yml --ref main -f phase=prepare -f bump_type=minor   # New features (1.2.3 → 1.3.0)
+   gh workflow run release.yml --ref main -f phase=prepare -f bump_type=major   # Breaking changes (1.2.3 → 2.0.0)
+   ```
 
-The workflow:
+   The workflow bumps the version in `manifest.json`, `package.json`, `package-lock.json`, and `versions.json` on a `release/<version>` branch and opens a PR with `GITHUB_TOKEN`. That requires the repository setting **Allow GitHub Actions to create and approve pull requests**. A PR opened this way does not start its `pull_request` checks by itself: the workflow dispatches CI on the branch, and if the PR still shows no checks, click **Approve workflows to run** on it. If PR creation fails, open the PR from the already-created branch; do not rerun **prepare**.
 
-1. Runs tests and bumps the version in `manifest.json`, `package.json`, `package-lock.json`, and `versions.json`.
-2. Builds and attests the artifacts, then uploads `main.js`, `manifest.json`, and `styles.css` to a draft release.
-3. Pushes the version commit and its matching tag to GitHub together in one atomic push.
-4. Publishes the existing draft in a single GitHub CLI call.
+2. Wait for `gate` to pass, then squash-merge the PR normally. Do not bypass protection.
+
+3. Publish from `main` once the checks on the merge commit have finished:
+
+   ```bash
+   gh workflow run release.yml --ref main -f phase=publish
+   ```
+
+   The workflow verifies that `main` is the merge of the `release/<version>` PR and that every check on it succeeded. It then builds and attests `main.js`, `manifest.json`, and `styles.css`, tags the merged commit, and creates the release. It does not rerun the tests.
 
 The version bump also sets `manifest-beta.json` to the new stable version if the existing beta's base version is at or below it. For example, a stable `2.3.0` advances `2.3.0-beta.1` to `2.3.0`. A `2.2.1` hotfix preserves `2.3.0-beta.1` so BRAT testers stay on the newer beta line.
 
-Obsidian can see the new manifest version during the short interval between the push and publication. If publication fails, that interval lasts until the draft is published.
+Obsidian reads `manifest.json` from `main`, so it can see the new version between the merge and the publish step. Publish promptly after the merge.
 
-Use the workflow to create stable releases. If a run fails after the atomic push, recover by publishing its existing draft. From a checkout with the repository as `origin`, use the version printed by the run and confirm the tag is on `main` before inspecting the release:
-
-```bash
-VERSION=1.2.3 # Replace with the version from the failed run
-git fetch origin main --tags &&
-  git merge-base --is-ancestor "refs/tags/$VERSION" origin/main &&
-  gh release view "$VERSION" --json isDraft,assets --jq '{isDraft, assets: [.assets[].name]}'
-```
-
-If the checks succeed and the release is still a draft with all three assets, publish it:
-
-```bash
-gh release edit "$VERSION" --draft=false --verify-tag
-```
-
-If it is already public with all three assets, recovery is complete. If the tag has yet to be pushed, leave the draft unpublished and dispatch a fresh run with `--ref main`. A `main`-moved error means the original checkout is stale and a fresh dispatch will pick up the latest `main`.
+If **publish** fails before the tag is pushed, fix the cause and run it again. If it fails after the tag is pushed but before the release exists, create the release from the tag with `gh release create "$VERSION" --verify-tag --generate-notes main.js manifest.json styles.css` after downloading the assets from the failed run's build, or delete the tag and run **publish** again.
 
 ### Beta Pre-Releases (BRAT)
 
-Use the prerelease workflow for beta testing via [BRAT](https://github.com/TfTHacker/obsidian42-brat):
+Betas follow the same two phases through `prerelease.yml`, and always build `main`:
 
 ```bash
-gh workflow run prerelease.yml -f bump_type=patch-beta   # 1.2.3 → 1.2.4-beta.0
-gh workflow run prerelease.yml -f bump_type=minor-beta   # 1.2.3 → 1.3.0-beta.0
-gh workflow run prerelease.yml -f bump_type=major-beta   # 1.2.3 → 2.0.0-beta.0
+gh workflow run prerelease.yml --ref main -f phase=prepare -f bump_type=patch-beta   # 1.2.3 → 1.2.4-beta.0
+gh workflow run prerelease.yml --ref main -f phase=prepare -f bump_type=minor-beta   # 1.2.3 → 1.3.0-beta.0
+gh workflow run prerelease.yml --ref main -f phase=prepare -f bump_type=major-beta   # 1.2.3 → 2.0.0-beta.0
+# merge the PR once gate passes, then:
+gh workflow run prerelease.yml --ref main -f phase=publish
 ```
 
-For a dispatch from `main`, the workflow starts from the dispatch SHA, commits the beta manifest bump, and builds and tags that commit. For a feature branch dispatch, the workflow starts with the current `main`, commits the beta manifest bump, and merges the branch's dispatch SHA in a detached checkout. The beta tag points to that merge commit when a merge is needed. The workflow publishes only the manifest bump on `main` and records the tagged build commit in the prerelease notes and build provenance.
-
-The workflow builds and attests the assets before atomically pushing the manifest bump and tag. It then creates the GitHub prerelease.
-
-If the merge conflicts, resolve the conflict on the feature branch and dispatch again. If `main` moves before the atomic push, the push fails without updating either ref. Dispatch a fresh run from the intended branch to pick up the latest `main`. For a `main` beta, a fresh dispatch is required because rerunning the old run still uses the old dispatch SHA.
+The prepare phase changes only `manifest-beta.json`. The publish phase ships the beta manifest as `manifest.json` in the prerelease assets for BRAT. To test a feature branch with BRAT, merge it to `main` first.
 
 ### Version Files
 

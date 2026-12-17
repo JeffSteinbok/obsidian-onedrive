@@ -5,9 +5,40 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      version_only: ${{ steps.classify.outputs.version_only }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Classify the change
+        id: classify
+        run: |
+          set -euo pipefail
+          # Pushes to main always get the full suite. Pull requests and dispatched runs
+          # on a branch skip it only when they change nothing but the version fields.
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            echo "version_only=false" >> "$GITHUB_OUTPUT"
+          else
+            git fetch --no-tags origin main
+            node scripts/classify-changes.mjs origin/main
+          fi
+
   build-and-test:
+    needs: changes
+    if: needs.changes.outputs.version_only != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -34,6 +65,8 @@ jobs:
   # UTC-pinned clock passes there and fails on a developer machine. Re-run the
   # suite either side of the date line to catch both directions.
   timezone-tests:
+    needs: changes
+    if: needs.changes.outputs.version_only != 'true'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -52,3 +85,47 @@ jobs:
       - run: npx vitest run
         env:
           TZ: ${{ matrix.timezone }}
+
+  # The single required check. It always runs: a version-only bump gets a fast version-file
+  # validation, everything else must pass the full jobs above.
+  gate:
+    if: always()
+    needs: [changes, build-and-test, timezone-tests]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: 'npm'
+      - name: Require the full jobs
+        if: needs.changes.outputs.version_only != 'true'
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          set -euo pipefail
+          echo "results: $RESULTS"
+          for result in $RESULTS; do
+            [[ "$result" == success ]] || { echo "::error::A required job did not succeed ($result)"; exit 1; }
+          done
+      - name: Validate version files
+        if: needs.changes.outputs.version_only == 'true'
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts
+          npx prettier --check --config .prettierrc package.json manifest.json manifest-beta.json versions.json
+          node --input-type=module <<'JS'
+          import { readFileSync } from 'node:fs';
+          const read = (file) => JSON.parse(readFileSync(file, 'utf8'));
+          const pkg = read('package.json');
+          const lock = read('package-lock.json');
+          const manifest = read('manifest.json');
+          const beta = read('manifest-beta.json');
+          const versions = read('versions.json');
+          const fail = (message) => { console.error(`::error::${message}`); process.exit(1); };
+          if (manifest.version !== pkg.version) fail('manifest.json and package.json versions differ');
+          if (lock.version !== pkg.version || lock.packages?.['']?.version !== pkg.version) fail('package-lock.json version differs');
+          if (versions[manifest.version] !== manifest.minAppVersion) fail('versions.json does not map the manifest version to minAppVersion');
+          if (beta.minAppVersion !== manifest.minAppVersion) fail('manifest-beta.json minAppVersion differs');
+          console.log(`Version files are consistent at ${manifest.version}`);
+          JS
