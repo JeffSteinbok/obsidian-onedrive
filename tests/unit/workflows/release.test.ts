@@ -1,104 +1,153 @@
-import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+// @ts-expect-error plain ES module without type declarations
+import { nextBetaVersion } from '../../../scripts/next-beta-version.mjs';
+// @ts-expect-error plain ES module without type declarations
+import { syncedBetaVersion } from '../../../scripts/sync-beta-manifest.mjs';
+// @ts-expect-error plain ES module without type declarations
+import { isVersionOnly } from '../../../scripts/classify-changes.mjs';
 
-const workflow = readFileSync('.github/workflows/release.yml', 'utf8');
-const releaseSteps = workflow
-	.split(/^  release:$/m)[1]
-	.split(/^      - /m)
-	.slice(1);
+const read = (path: string) => readFileSync(path, 'utf8').replaceAll('\r\n', '\n');
+const release = read('.github/workflows/release.yml');
+const prerelease = read('.github/workflows/prerelease.yml');
+const ci = read('.github/workflows/ci.yml');
 
-describe('stable release workflow', () => {
+describe('stable release helpers', () => {
 	it.each([
-		['2.3.0-beta.1', '2.2.1', '2.3.0-beta.1'],
-		['2.3.0-beta.1', '2.3.0', '2.3.0'],
-		['2.9.0-beta.1', '2.10.0', '2.10.0'],
-	])('updates beta %s for stable %s to %s', (betaVersion, stableVersion, expectedVersion) => {
-		const bump = releaseSteps.find((step) => step.startsWith('name: Bump version'));
-		const script = bump
-			?.split("          node --input-type=module <<'JS'\n")[1]
-			?.split('\n          JS')[0];
-		expect(script).toBeDefined();
-		const dir = mkdtempSync(join(tmpdir(), 'stable-release-'));
-		try {
-			writeFileSync(join(dir, 'manifest-beta.json'), JSON.stringify({ version: betaVersion }));
-			writeFileSync(join(dir, 'manifest.json'), JSON.stringify({ version: stableVersion }));
-			const result = spawnSync(process.execPath, ['--input-type=module'], {
-				cwd: dir,
-				input: script,
-			});
-			expect(result.status).toBe(0);
-			const manifest = JSON.parse(readFileSync(join(dir, 'manifest-beta.json'), 'utf8'));
-			expect(manifest.version).toBe(expectedVersion);
-		} finally {
-			rmSync(dir, { recursive: true, force: true });
+		['2.2.1', '2.3.0-beta.1', '2.3.0-beta.1'],
+		['2.3.0', '2.3.0-beta.1', '2.3.0'],
+		['2.10.0', '2.9.0-beta.1', '2.10.0'],
+	])('for stable %s keeps or resets beta %s to %s', (stable, beta, expected) => {
+		expect(syncedBetaVersion(stable, beta)).toBe(expected);
+	});
+});
+
+describe('beta version helper', () => {
+	it.each([
+		['patch-beta', '2.2.0', '2.2.0', '2.2.1-beta.0'],
+		['patch-beta', '2.2.0', '2.2.1-beta.0', '2.2.1-beta.1'],
+		['patch-beta', '2.2.1', '2.2.1-beta.3', '2.2.2-beta.0'],
+		['minor-beta', '2.2.4', '2.2.5-beta.0', '2.3.0-beta.0'],
+		['major-beta', '2.2.4', '2.2.5-beta.0', '3.0.0-beta.0'],
+	])('%s from stable %s and beta %s gives %s', (bump, stable, beta, expected) => {
+		expect(nextBetaVersion(bump, stable, beta)).toBe(expected);
+	});
+
+	it('rejects an unknown bump', () => {
+		expect(() => nextBetaVersion('huge', '2.2.0', '2.2.0')).toThrow('Unknown bump');
+	});
+});
+
+describe('version-only classification', () => {
+	const json = (value: unknown) => JSON.stringify(value);
+	const show =
+		(base: Record<string, string>, head: Record<string, string>) => (side: string, file: string) =>
+			(side === 'base' ? base[file] : head[file]) ?? null;
+
+	it('treats a pure version bump as version-only', () => {
+		const base = {
+			'manifest.json': json({ version: '1.0.0', minAppVersion: '1.0.0' }),
+			'versions.json': json({ '1.0.0': '1.0.0' }),
+		};
+		const head = {
+			'manifest.json': json({ version: '1.0.1', minAppVersion: '1.0.0' }),
+			'versions.json': json({ '1.0.0': '1.0.0', '1.0.1': '1.0.0' }),
+		};
+		expect(isVersionOnly(Object.keys(head), show(base, head))).toBe(true);
+	});
+
+	it.each([
+		['source changes', ['src/main.ts'], {}, {}],
+		['an empty diff', [], {}, {}],
+		[
+			'a dependency change',
+			['package.json'],
+			{ 'package.json': JSON.stringify({ version: '1', dependencies: { a: '1' } }) },
+			{ 'package.json': JSON.stringify({ version: '2', dependencies: { a: '2' } }) },
+		],
+		[
+			'a minAppVersion change',
+			['manifest.json'],
+			{ 'manifest.json': JSON.stringify({ version: '1', minAppVersion: '1.0.0' }) },
+			{ 'manifest.json': JSON.stringify({ version: '2', minAppVersion: '1.5.0' }) },
+		],
+		[
+			'a rewritten versions.json entry',
+			['versions.json'],
+			{ 'versions.json': JSON.stringify({ '1.0.0': '1.0.0' }) },
+			{ 'versions.json': JSON.stringify({ '1.0.0': '9.0.0' }) },
+		],
+	])('does not treat %s as version-only', (_name, files, base, head) => {
+		expect(isVersionOnly(files, show(base, head))).toBe(false);
+	});
+});
+
+describe('release workflows', () => {
+	it.each([
+		['release.yml', release],
+		['prerelease.yml', prerelease],
+	])('%s never pushes a branch to main and needs no personal token', (_name, workflow) => {
+		expect(workflow).not.toContain('PAT_TOKEN');
+		expect(workflow).not.toMatch(/--atomic|--force/);
+		const pushes = workflow.match(/git push[^\n]*/g) ?? [];
+		expect(pushes.length).toBeGreaterThan(0);
+		for (const push of pushes) {
+			expect(push).toMatch(/refs\/heads\/\$BRANCH|refs\/tags\/\$VERSION/);
+			expect(push).not.toMatch(/refs\/heads\/main/);
 		}
 	});
 
-	it('completes the build and attestation before pushing the version and tag', () => {
-		const build = releaseSteps.findIndex((step) => step.includes('run: npm run build'));
-		const attest = releaseSteps.findIndex((step) =>
-			step.includes('actions/attest-build-provenance')
+	it.each([
+		['release.yml', release],
+		['prerelease.yml', prerelease],
+	])('%s has separate prepare and publish phases that only run from main', (_name, workflow) => {
+		expect(workflow).toMatch(/- prepare\n\s+- publish/);
+		expect(workflow).toContain(
+			"github.event.inputs.phase == 'prepare' && github.ref == 'refs/heads/main'"
 		);
-		const push = releaseSteps.findIndex((step) => step.includes('--atomic'));
-
-		expect(build).toBeGreaterThanOrEqual(0);
-		expect(attest).toBeGreaterThan(build);
-		expect(push).toBeGreaterThan(attest);
-	});
-
-	it('stages every asset in a draft before pushing and publishes it after the push', () => {
-		const draft = releaseSteps.findIndex((step) => step.includes('softprops/action-gh-release@'));
-		const push = releaseSteps.findIndex((step) => step.includes('--atomic'));
-		expect(draft).toBeGreaterThanOrEqual(0);
-		expect(push).toBeGreaterThan(draft);
-		expect(releaseSteps[draft]).toMatch(/^          draft: true$/m);
-		expect(releaseSteps[draft]).toMatch(/^          fail_on_unmatched_files: true$/m);
-		expect(releaseSteps[draft]).toMatch(
-			/^          files: \|\n            main\.js\n            manifest\.json\n            styles\.css$/m
-		);
-		expect(releaseSteps[push]).toContain('--force-with-lease');
-		expect(releaseSteps[push + 1]).toMatch(
-			/^        run: gh release edit "\$VERSION" --draft=false --verify-tag$/m
+		expect(workflow).toContain(
+			"github.event.inputs.phase == 'publish' && github.ref == 'refs/heads/main'"
 		);
 	});
 
-	it('allows only the atomic push and requires successful asset staging before it', () => {
-		const draft = releaseSteps.find((step) => step.includes('softprops/action-gh-release@'));
-		const pushes = releaseSteps.flatMap((step) =>
-			Array.from(step.matchAll(/\bgit\s+push\b/g), () => step)
-		);
-
-		expect(pushes).toHaveLength(1);
-		expect(pushes[0]).toMatch(/\bgit\s+push\b[^\n]*--atomic\b/);
-		expect(draft).toBeDefined();
-		// Preserve Actions' default success gating between staging and pushing.
-		for (const step of [draft!, pushes[0]]) {
-			expect(step).not.toMatch(/^        (?:if|continue-on-error):/m);
+	it('publishes only a merged version PR whose checks all passed, without rerunning tests', () => {
+		for (const workflow of [release, prerelease]) {
+			const publish = workflow.split(/^  publish:$/m)[1];
+			expect(publish).toContain('.head.ref == ("release/" + $version)');
+			expect(publish).toContain('check-runs');
+			expect(publish).not.toMatch(/run: (npm run lint|npx vitest)/);
+			const verify = publish.indexOf('Verify the merged');
+			const build = publish.indexOf('run: npm run build');
+			const attest = publish.indexOf('actions/attest-build-provenance');
+			const tag = publish.indexOf('git push origin "refs/tags/$VERSION"');
+			expect(verify).toBeGreaterThanOrEqual(0);
+			expect(build).toBeGreaterThan(verify);
+			expect(attest).toBeGreaterThan(build);
+			expect(tag).toBeGreaterThan(attest);
 		}
 	});
 
-	it('protects the existing draft on rerun and documents how to finish publishing it', () => {
-		const guard = releaseSteps.findIndex((step) => step.startsWith('name: Check release refs'));
-		const draft = releaseSteps.findIndex((step) => step.includes('softprops/action-gh-release@'));
-		expect(guard).toBeGreaterThanOrEqual(0);
-		expect(draft).toBeGreaterThan(guard);
+	it('uploads exactly the three plugin files', () => {
+		expect(release).toContain('main.js manifest.json styles.css');
+		expect(prerelease).toContain('main.js manifest.json styles.css');
+		expect(prerelease).toContain('cp manifest-beta.json manifest.json');
+	});
+});
 
-		const script = releaseSteps[guard].split('        run: |\n')[1];
-		const fakeGit =
-			'git() { printf "bump-commit refs/heads/main\\nbump-commit refs/tags/2.2.1\\n"; }';
-		const rerun = spawnSync('bash', ['-e', '-c', fakeGit + '\n' + script], {
-			env: { ...process.env, RELEASE_BRANCH: 'main', VERSION: '2.2.1' },
-			encoding: 'utf8',
-		});
-		expect(rerun.status).toBe(1);
-		expect(rerun.stdout).toContain('refs/tags/2.2.1 already exists');
+describe('CI gate', () => {
+	it('always runs and aggregates the full jobs unless the change is version-only', () => {
+		const gate = ci.split(/^  gate:$/m)[1];
+		expect(gate).toContain('if: always()');
+		expect(gate).toContain('needs: [changes, build-and-test, timezone-tests]');
+		expect(ci).toMatch(
+			/build-and-test:\n    needs: changes\n    if: needs\.changes\.outputs\.version_only != 'true'/
+		);
+		expect(ci).toMatch(
+			/timezone-tests:\n    needs: changes\n    if: needs\.changes\.outputs\.version_only != 'true'/
+		);
+	});
 
-		const recovery = readFileSync('docs/DEVELOPMENT.md', 'utf8');
-		expect(recovery).toContain('git merge-base --is-ancestor "refs/tags/$VERSION" origin/main');
-		expect(recovery).toContain('gh release view "$VERSION" --json isDraft,assets');
-		expect(recovery).toContain('gh release edit "$VERSION" --draft=false --verify-tag');
+	it('always runs the full suite for pushes to main', () => {
+		expect(ci).toContain('if [[ "$GITHUB_EVENT_NAME" == push ]]');
 	});
 });

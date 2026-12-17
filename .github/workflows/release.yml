@@ -1,10 +1,21 @@
 name: Release Automation
 
+# Stable releases are two phases and never push to main:
+#   prepare: open a release/<version> PR that only bumps the version files.
+#   publish: after that PR is merged and main is green, tag the merged commit and publish.
 on:
   workflow_dispatch:
     inputs:
+      phase:
+        description: 'Prepare a version PR, or publish the merged version'
+        required: true
+        type: choice
+        options:
+          - prepare
+          - publish
+        default: prepare
       bump_type:
-        description: 'Version bump type'
+        description: 'Version bump type (prepare only)'
         required: true
         type: choice
         options:
@@ -22,71 +33,106 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  test:
+  prepare:
+    name: prepare
+    if: github.event.inputs.phase == 'prepare' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    steps:
-      - name: Reject releases from outside main
-        if: github.ref != 'refs/heads/main'
-        run: |
-          echo "::error::Stable releases must be dispatched from the main branch. Dispatch a new run with --ref main."
-          exit 1
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: '24'
-          cache: 'npm'
-      - run: npm ci
-      - run: npm run lint
-      - run: npm run build
-      - run: npx vitest run
-
-  release:
-    if: github.ref == 'refs/heads/main'
-    needs: test
     permissions:
       contents: write
-      id-token: write
-      attestations: write
-    runs-on: ubuntu-latest
+      pull-requests: write
+      actions: write
     steps:
       - uses: actions/checkout@v7
-        with:
-          token: ${{ secrets.PAT_TOKEN }}
-
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
           cache: 'npm'
-
       - run: npm ci
 
-      - name: Configure Git
+      - name: Create version branch
+        id: version
+        env:
+          BUMP_TYPE: ${{ github.event.inputs.bump_type }}
         run: |
-          git config --local user.email "github-actions[bot]@users.noreply.github.com"
-          git config --local user.name "github-actions[bot]"
-
-      - name: Bump version
-        id: bump
-        run: |
-          BUMP_TYPE="${{ github.event.inputs.bump_type }}"
-          echo "Bump type: $BUMP_TYPE"
+          set -euo pipefail
+          case "$BUMP_TYPE" in patch|minor|major) ;; *) echo "::error::Unknown bump: $BUMP_TYPE"; exit 1 ;; esac
           npm version "$BUMP_TYPE" --no-git-tag-version
-          node --input-type=module <<'JS'
-          import { readFileSync, writeFileSync } from 'node:fs';
+          node scripts/sync-beta-manifest.mjs
+          VERSION=$(node -p "require('./manifest.json').version")
+          BRANCH="release/$VERSION"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch -c "$BRANCH"
+          git add package.json package-lock.json manifest.json manifest-beta.json versions.json
+          git commit -m "chore: release $VERSION"
+          git push origin "HEAD:refs/heads/$BRANCH"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
 
-          const betaManifest = JSON.parse(readFileSync('manifest-beta.json', 'utf8'));
-          const stableManifest = JSON.parse(readFileSync('manifest.json', 'utf8'));
-          const betaBase = betaManifest.version.replace(/-beta\.\d+$/, '').split('.').map(Number);
-          const stable = stableManifest.version.split('.').map(Number);
-          const differingPart = betaBase.findIndex((part, index) => part !== stable[index]);
-          if (differingPart === -1 || betaBase[differingPart] < stable[differingPart]) {
-            betaManifest.version = stableManifest.version;
-            writeFileSync('manifest-beta.json', JSON.stringify(betaManifest, null, '\t') + '\n');
-          }
-          JS
-          NEW_VERSION=$(node -p "require('./package.json').version")
-          echo "New version: $NEW_VERSION"
-          echo "version=$NEW_VERSION" >> $GITHUB_OUTPUT
+      - name: Open version PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          BRANCH: ${{ steps.version.outputs.branch }}
+        run: |
+          set -euo pipefail
+          if ! gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$BRANCH" \
+            --title "chore: release $VERSION" \
+            --body "Version bump for $VERSION. Merge only after the gate check passes, then run the release workflow with phase publish."; then
+            echo "::error::Could not open the version PR. Open a PR from $BRANCH to main with an authorized account; do not rerun prepare."
+            exit 1
+          fi
+          # A PR opened with GITHUB_TOKEN does not start pull_request workflows;
+          # approve its pending run in the Actions tab, or rely on this dispatched run.
+          gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH"
+
+  publish:
+    name: publish
+    if: github.event.inputs.phase == 'publish' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: 'npm'
+      - run: npm ci
+
+      - name: Verify the merged version PR and main checks
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION=$(node -p "require('./manifest.json').version")
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          [[ "$(git ls-remote origin refs/heads/main | cut -f1)" == "$GITHUB_SHA" ]]
+          if [[ -n "$(git ls-remote --tags origin "refs/tags/$VERSION")" ]]; then
+            echo "::error::Tag $VERSION already exists. Prepare a new version instead."
+            exit 1
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" \
+            | jq -e --arg version "$VERSION" --arg sha "$GITHUB_SHA" \
+              'any(.[]; .merged_at != null and .merge_commit_sha == $sha and .base.ref == "main" and .head.ref == ("release/" + $version))' >/dev/null \
+            || { echo "::error::main is not the merge of the release/$VERSION PR. Merge the version PR first."; exit 1; }
+          # Every other check on the merged commit must have finished and succeeded.
+          for attempt in $(seq 1 30); do
+            gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?per_page=100" \
+              | jq '[.[].check_runs[] | select(.name != "publish")]' > "$RUNNER_TEMP/checks.json"
+            if jq -e 'length > 0 and all(.[]; .status == "completed")' "$RUNNER_TEMP/checks.json" >/dev/null; then break; fi
+            [[ "$attempt" == 30 ]] && { echo "::error::Checks on main did not finish."; exit 1; }
+            sleep 20
+          done
+          jq -e 'all(.[]; .conclusion == "success" or .conclusion == "skipped")' "$RUNNER_TEMP/checks.json" >/dev/null \
+            || { echo "::error::A check on main did not succeed."; jq -r '.[] | "\(.name): \(.conclusion)"' "$RUNNER_TEMP/checks.json"; exit 1; }
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Build
         run: npm run build
@@ -99,88 +145,15 @@ jobs:
             manifest.json
             styles.css
 
-      - name: Check release refs before uploading
-        env:
-          RELEASE_BRANCH: main
-          VERSION: ${{ steps.bump.outputs.version }}
-        run: |
-          branch_ref="refs/heads/$RELEASE_BRANCH"
-          tag_ref="refs/tags/$VERSION"
-          remote_refs=$(git ls-remote --refs origin "$branch_ref" "$tag_ref")
-          remote_branch=$(awk -v ref="$branch_ref" '$2 == ref { print $1 }' <<< "$remote_refs")
-          remote_tag=$(awk -v ref="$tag_ref" '$2 == ref { print $1 }' <<< "$remote_refs")
-          if [[ -n "$remote_tag" ]]; then
-            echo "::error::$tag_ref already exists. If the release is still a draft, follow the recovery steps in docs/DEVELOPMENT.md."
-            exit 1
-          fi
-          if [[ "$remote_branch" != "$(git rev-parse HEAD)" ]]; then
-            echo "::error::$branch_ref moved since checkout. Dispatch a new release from main."
-            exit 1
-          fi
-
-      - name: Upload assets to draft release
-        uses: softprops/action-gh-release@v3
-        with:
-          tag_name: ${{ steps.bump.outputs.version }}
-          name: ${{ steps.bump.outputs.version }}
-          target_commitish: ${{ github.sha }}
-          draft: true
-          fail_on_unmatched_files: true
-          generate_release_notes: true
-          files: |
-            main.js
-            manifest.json
-            styles.css
-
-      - name: Commit and tag
-        env:
-          RELEASE_BRANCH: main
-          VERSION: ${{ steps.bump.outputs.version }}
-        run: |
-          base_commit=$(git rev-parse HEAD)
-          git add package.json package-lock.json manifest.json manifest-beta.json versions.json
-          git commit -m "Bump version to ${{ steps.bump.outputs.version }}"
-          git tag "$VERSION"
-          branch_ref="refs/heads/$RELEASE_BRANCH"
-          tag_ref="refs/tags/$VERSION"
-          bump_commit=$(git rev-parse HEAD)
-
-          for attempt in 1 2 3; do
-            # The lease also rejects a branch rewind, which could otherwise fast-forward.
-            if output=$(LC_ALL=C git push --porcelain --atomic --no-follow-tags \
-              --force-with-lease="$branch_ref:$base_commit" origin "HEAD:$branch_ref" "$tag_ref" 2>&1); then
-              printf '%s\n' "$output"
-              exit 0
-            fi
-            printf '%s\n' "$output"
-
-            if remote_refs=$(git ls-remote --refs origin "$branch_ref" "$tag_ref"); then
-              remote_branch=$(awk -v ref="$branch_ref" '$2 == ref { print $1 }' <<< "$remote_refs")
-              remote_tag=$(awk -v ref="$tag_ref" '$2 == ref { print $1 }' <<< "$remote_refs")
-              # The server may have accepted both refs before the connection dropped.
-              if [[ "$remote_branch" == "$bump_commit" && "$remote_tag" == "$bump_commit" ]]; then
-                exit 0
-              fi
-              if [[ "$remote_branch" != "$base_commit" ]]; then
-                echo "::error::$branch_ref moved since checkout. Dispatch a new release from main."
-                exit 1
-              fi
-              if [[ -n "$remote_tag" ]]; then
-                echo "::error::$tag_ref already exists on origin."
-                exit 1
-              fi
-            fi
-
-            # Retry the observed generic server refusal and transient transport failures.
-            if [[ "$attempt" == 3 ]] || ! grep -Eq '\[remote rejected\] \(failed\)$|HTTP (408|429|50[0234])([[:space:]]|$)|returned error: (408|429|50[0234])$|Connection (reset|timed out)|remote end hung up unexpectedly|unexpected disconnect' <<< "$output"; then
-              echo "::error::Atomic push of $branch_ref and $tag_ref failed."
-              exit 1
-            fi
-            sleep "$((attempt * 5))"
-          done
-
-      - name: Publish draft release
+      - name: Tag main and publish release
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.bump.outputs.version }}
-        run: gh release edit "$VERSION" --draft=false --verify-tag
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          [[ "$(git ls-remote origin refs/heads/main | cut -f1)" == "$GITHUB_SHA" ]]
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git tag "$VERSION" "$GITHUB_SHA"
+          git push origin "refs/tags/$VERSION"
+          gh release create "$VERSION" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --title "$VERSION" main.js manifest.json styles.css
