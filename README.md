@@ -2,8 +2,7 @@
 
 [![CI](https://github.com/jeffsteinbok/obsidian-onedrive/actions/workflows/ci.yml/badge.svg)](https://github.com/jeffsteinbok/obsidian-onedrive/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Release](https://img.shields.io/github/v/release/JeffSteinbok/obsidian-onedrive?style=flat&logo=obsidian&label=Release&color=purple)](https://github.com/JeffSteinbok/obsidian-onedrive/releases/latest)
-[![Obsidian](https://img.shields.io/badge/Obsidian-Plugin-purple)](https://obsidian.md/plugins?id=onedrive-sync)
+[![Release](https://img.shields.io/github/v/release/JeffSteinbok/obsidian-onedrive?style=flat&logo=obsidian&label=Release&color=purple)](https://community.obsidian.md/plugins/onedrive-sync)
 
 ![Social Preview](socialPreview.png)
 
