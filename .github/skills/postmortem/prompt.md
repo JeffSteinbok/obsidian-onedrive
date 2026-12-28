@@ -6,7 +6,8 @@
 > the bug issue. The maintainer merges hardening PRs. The GitHub Actions
 > postmortem workflows remain disabled.
 
-The instructions below describe the retired Puppets workflow.
+The instructions below are the coding-agent prompt from the retired
+automated postmortem workflow, kept for reuse.
 
 Follow `.github/skills/postmortem/SKILL.md` exactly for the merged pull request identified
 in this issue.
