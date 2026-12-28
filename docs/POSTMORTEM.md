@@ -36,7 +36,7 @@ To backfill or rerun a postmortem, give Steward the original bug-fix PR number.
 
 ## GitHub Actions
 
-The former Puppets workflows for
+The former workflows for
 [opening tracking issues](../.github/workflows/postmortem.yml),
 [checking hardening PRs](../.github/workflows/postmortem-guard.yml), and
 [publishing writeups](../.github/workflows/postmortem-publish.yml)
