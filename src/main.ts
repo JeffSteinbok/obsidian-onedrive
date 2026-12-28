@@ -201,6 +201,7 @@ export default class OneDriveSyncPlugin extends Plugin {
 		this.addCommand({
 			id: 'sync-now',
 			name: t('commands.syncNow'),
+			icon: 'cloud',
 			callback: async () => {
 				await this.triggerManualSync();
 			},
