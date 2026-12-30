@@ -6,7 +6,7 @@
 
 ![Social Preview](socialPreview.png)
 
-Sync your Obsidian vault with **OneDrive**. Zero-config for personal Microsoft accounts; work and school (Entra ID) accounts are also supported with a one-time app registration. Mobile-friendly, battery-efficient.
+Sync your Obsidian vault with **OneDrive**. Personal Microsoft and work or school (Entra ID) accounts can use the bundled app registration; organizational policies may require consent or a custom registration. Mobile-friendly, battery-efficient.
 
 📖 [How It Works](docs/HOW_IT_WORKS.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) · [Advanced Usage](docs/ADVANCED.md) · [Development](docs/DEVELOPMENT.md)
 
@@ -60,8 +60,8 @@ Sync your Obsidian vault with **OneDrive**. Zero-config for personal Microsoft a
 ## 🔧 Setup
 
 1. Settings → OneDrive Sync → **Connect to OneDrive**
-2. Open the browser, sign in, and grant permissions
-3. Return to Obsidian and select the sync folder
+2. Open the browser, sign in, and grant permissions. **Copy URL** lets you use another browser on the same device.
+3. Return to the same Obsidian vault and select the sync folder
 
 > [!NOTE]
 > Signing in with a work or school (Entra ID) account? Set **Account type** in settings first. Your organization may require administrator consent; see [Account Types](docs/ADVANCED.md#account-types).
