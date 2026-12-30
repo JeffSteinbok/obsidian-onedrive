@@ -26,6 +26,7 @@ export class Plugin {
 	}
 	addSettingTab(_tab: unknown) {}
 	registerView(_type: string, _viewCreator: unknown) {}
+	registerObsidianProtocolHandler(_action: string, _handler: unknown) {}
 }
 export class PluginSettingTab {}
 export class Setting {}

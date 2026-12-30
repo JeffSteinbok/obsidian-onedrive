@@ -145,6 +145,12 @@ export const it = {
 		},
 	},
 	folderBrowser: {
+		newFolder: 'Nuova cartella',
+		folderName: 'Nome cartella',
+		createFolder: 'Crea',
+		invalidFolderName: 'Inserisci un nome valido per una singola cartella.',
+		folderExists: 'Esiste già una cartella con questo nome.',
+		createError: 'Impossibile creare la cartella: {{message}}',
 		title: 'Seleziona cartella OneDrive',
 		selectCurrent: 'Seleziona "/{{path}}"',
 		selectRoot: 'Seleziona tutto {{label}} (radice)',
@@ -166,6 +172,7 @@ export const it = {
 	},
 	authModal: {
 		title: 'Connetti a OneDrive',
+		browserInstructions: 'Accedi nel browser, quindi torna a Obsidian.',
 		instructions: 'Per connettere il tuo account OneDrive, segui questi passaggi:',
 		openLinkStep: 'Apri questo link nel browser: {{verificationUri}}',
 		enterCodePrefix: 'Inserisci questo codice: ',
@@ -174,6 +181,7 @@ export const it = {
 		returnStep: 'Torna qui e clicca su "Ho completato l\'autenticazione"',
 		verificationUrl: 'URL di verifica',
 		copyUrl: 'Copia URL',
+		copyFailed: 'Impossibile copiare il link di accesso.',
 		copied: 'Copiato!',
 		userCode: 'Codice utente',
 		copyCode: 'Copia codice',
@@ -229,10 +237,10 @@ export const it = {
 				name: 'Tipo di account',
 				desc: 'Scegli con quale tipo di account Microsoft ti stai connettendo.',
 				personal: 'Personale (account Microsoft)',
-				workSchool: 'Lavoro o scuola (qualsiasi organizzazione)',
+				workSchool: 'Lavoro o scuola',
 				tenant: 'Lavoro o scuola (organizzazione specifica)',
 				tenantIdName: 'ID tenant',
-				tenantIdDesc: "L'ID tenant (directory) Entra ID a cui accedere.",
+				tenantIdDesc: "Facoltativo: ID tenant (directory) per un'app dell'organizzazione.",
 				tenantIdPlaceholder: 'es. 11111111-1111-1111-1111-111111111111',
 				appFolderUnavailable:
 					'La modalità Cartella app non è disponibile per account di lavoro o scuola.',
@@ -371,6 +379,10 @@ export const it = {
 			},
 		},
 		advanced: {
+			deviceCodeFallback: {
+				name: 'Usa accesso con codice dispositivo',
+				desc: 'Usa un codice dispositivo invece del browser. Alcune organizzazioni bloccano questo metodo.',
+			},
 			heading: 'Avanzate',
 			logLevel: {
 				name: 'Livello log',
@@ -410,7 +422,7 @@ export const it = {
 				toggleDesc:
 					'Usa la tua registrazione app Azure AD. Vedi il README per le istruzioni di configurazione.',
 				name: 'ID client personalizzato',
-				desc: 'Il tuo ID Applicazione (client) Azure AD',
+				desc: "Facoltativo: ID applicazione (client) Azure AD. Lascia vuoto per usare l'impostazione predefinita.",
 				helpPrefix: 'Vedi ',
 				requiredNote: ' Richiesto per account di lavoro o scuola.',
 				helpLink: 'Guida configurazione ID client personalizzato',

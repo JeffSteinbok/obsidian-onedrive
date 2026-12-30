@@ -147,6 +147,12 @@ export const pt = {
 		},
 	},
 	folderBrowser: {
+		newFolder: 'Nova pasta',
+		folderName: 'Nome da pasta',
+		createFolder: 'Criar',
+		invalidFolderName: 'Digite um nome válido para uma única pasta.',
+		folderExists: 'Já existe uma pasta com esse nome.',
+		createError: 'Não foi possível criar a pasta: {{message}}',
 		title: 'Selecionar pasta do OneDrive',
 		selectCurrent: 'Selecionar "/{{path}}"',
 		selectRoot: 'Selecionar todo o {{label}} (raiz)',
@@ -168,6 +174,7 @@ export const pt = {
 	},
 	authModal: {
 		title: 'Conectar ao OneDrive',
+		browserInstructions: 'Entre no navegador e volte ao Obsidian.',
 		instructions: 'Para conectar sua conta OneDrive, siga estes passos:',
 		openLinkStep: 'Abra este link no seu navegador: {{verificationUri}}',
 		enterCodePrefix: 'Digite este código: ',
@@ -176,6 +183,7 @@ export const pt = {
 		returnStep: 'Retorne aqui e clique em "Completei a autenticação"',
 		verificationUrl: 'URL de verificação',
 		copyUrl: 'Copiar URL',
+		copyFailed: 'Não foi possível copiar o link de entrada.',
 		copied: 'Copiado!',
 		userCode: 'Código do usuário',
 		copyCode: 'Copiar código',
@@ -231,10 +239,10 @@ export const pt = {
 				name: 'Tipo de conta',
 				desc: 'Escolha com qual tipo de conta Microsoft você está se conectando.',
 				personal: 'Pessoal (conta Microsoft)',
-				workSchool: 'Trabalho ou escola (qualquer organização)',
+				workSchool: 'Trabalho ou escola',
 				tenant: 'Trabalho ou escola (organização específica)',
 				tenantIdName: 'ID do locatário',
-				tenantIdDesc: 'O ID do locatário (diretório) do Entra ID para autenticação.',
+				tenantIdDesc: 'Opcional: ID do locatário (diretório) para um aplicativo da organização.',
 				tenantIdPlaceholder: 'ex. 11111111-1111-1111-1111-111111111111',
 				appFolderUnavailable:
 					'O modo Pasta do aplicativo não está disponível para contas de trabalho ou escola.',
@@ -372,6 +380,10 @@ export const pt = {
 			},
 		},
 		advanced: {
+			deviceCodeFallback: {
+				name: 'Usar entrada por código de dispositivo',
+				desc: 'Use um código de dispositivo em vez do navegador. Algumas organizações bloqueiam esse método.',
+			},
 			heading: 'Avançado',
 			logLevel: {
 				name: 'Nível de log',
@@ -411,7 +423,7 @@ export const pt = {
 				toggleDesc:
 					'Use seu próprio registro de aplicativo Azure AD. Veja o README para instruções de configuração.',
 				name: 'ID de cliente personalizado',
-				desc: 'Seu ID de Aplicativo (cliente) Azure AD',
+				desc: 'Opcional: ID de aplicativo (cliente) do Azure AD. Deixe em branco para usar o padrão.',
 				helpPrefix: 'Veja ',
 				requiredNote: ' Necessário para contas de trabalho ou escola.',
 				helpLink: 'Guia de configuração de ID de cliente personalizado',

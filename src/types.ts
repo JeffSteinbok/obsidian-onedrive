@@ -399,6 +399,7 @@ export interface PluginSettings {
 	tenantId?: string; // Required when accountType is 'tenant'
 	useCustomClientId: boolean;
 	customClientId?: string;
+	useDeviceCodeFallback: boolean;
 	tokens?: StoredTokens;
 	connectedUser?: OneDriveUser;
 
@@ -453,6 +454,7 @@ export const DEFAULT_SETTINGS: PluginSettings = {
 	tenantId: undefined,
 	useCustomClientId: false,
 	customClientId: undefined,
+	useDeviceCodeFallback: false,
 	tokens: undefined,
 	connectedUser: undefined,
 

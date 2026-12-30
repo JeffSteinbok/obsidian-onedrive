@@ -58,25 +58,21 @@ export const OAUTH_ENDPOINTS = resolveOAuthEndpoints('personal', undefined);
 // Microsoft Graph API
 export const GRAPH_API_ENDPOINT = 'https://graph.microsoft.com/v1.0';
 
-// OAuth scopes for App Folder mode (default - secure, isolated). Personal accounts only.
+// OAuth scopes for App Folder mode (default - secure, isolated).
 export const OAUTH_SCOPES_APP_FOLDER = [
 	'User.Read', // Read user profile
 	'Files.ReadWrite.AppFolder', // Read/write app-specific folder only
 	'offline_access', // Enable refresh tokens
 ];
 
-// OAuth scopes for Full Access mode (advanced - for sharing). Personal accounts only.
+// OAuth scopes for Full Access mode (advanced - for sharing).
 export const OAUTH_SCOPES_FULL_ACCESS = [
 	'User.Read', // Read user profile
 	'Files.ReadWrite.All', // Read/write access to all OneDrive files
 	'offline_access', // Enable refresh tokens
 ];
 
-// OAuth scopes for work/school accounts. Files.ReadWrite.AppFolder is not offered
-// to work or school accounts, so these accounts always use Full Access mode —
-// which includes the shared-folder browser. Browsing and syncing a folder on
-// another drive needs Files.ReadWrite.All; plain Files.ReadWrite only covers the
-// signed-in user's own drive and would 403 as soon as a shared folder is picked.
+// Full Access for work/school accounts also supports folders on other drives.
 export const OAUTH_SCOPES_WORK_SCHOOL = [
 	'User.Read', // Read user profile
 	'Files.ReadWrite.All', // Read/write access to the user's files and shared folders
@@ -87,12 +83,10 @@ export function resolveOAuthScopes(
 	accountType: AccountType,
 	accessMode: OneDriveAccessMode
 ): string[] {
-	if (accountType !== 'personal') {
-		return OAUTH_SCOPES_WORK_SCHOOL;
+	if (accessMode === OneDriveAccessMode.FULL_ACCESS) {
+		return accountType === 'personal' ? OAUTH_SCOPES_FULL_ACCESS : OAUTH_SCOPES_WORK_SCHOOL;
 	}
-	return accessMode === OneDriveAccessMode.FULL_ACCESS
-		? OAUTH_SCOPES_FULL_ACCESS
-		: OAUTH_SCOPES_APP_FOLDER;
+	return OAUTH_SCOPES_APP_FOLDER;
 }
 
 // Default OneDrive client ID (registered Azure AD app)

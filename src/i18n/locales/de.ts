@@ -149,6 +149,12 @@ export const de = {
 		},
 	},
 	folderBrowser: {
+		newFolder: 'Neuer Ordner',
+		folderName: 'Ordnername',
+		createFolder: 'Erstellen',
+		invalidFolderName: 'Geben Sie einen gültigen einzelnen Ordnernamen ein.',
+		folderExists: 'Ein Ordner mit diesem Namen existiert bereits.',
+		createError: 'Ordner konnte nicht erstellt werden: {{message}}',
 		title: 'OneDrive-Ordner auswählen',
 		selectCurrent: '"/{{path}}" auswählen',
 		selectRoot: 'Gesamtes {{label}} auswählen (Stammverzeichnis)',
@@ -170,6 +176,7 @@ export const de = {
 	},
 	authModal: {
 		title: 'Mit OneDrive verbinden',
+		browserInstructions: 'Melden Sie sich im Browser an und kehren Sie dann zu Obsidian zurück.',
 		instructions: 'Um Ihr OneDrive-Konto zu verbinden, folgen Sie diesen Schritten:',
 		openLinkStep: 'Öffnen Sie diesen Link in Ihrem Browser: {{verificationUri}}',
 		enterCodePrefix: 'Geben Sie diesen Code ein: ',
@@ -178,6 +185,7 @@ export const de = {
 		returnStep: 'Kehren Sie hierher zurück und klicken Sie auf "Authentifizierung abgeschlossen"',
 		verificationUrl: 'Verifizierungs-URL',
 		copyUrl: 'URL kopieren',
+		copyFailed: 'Der Anmeldelink konnte nicht kopiert werden.',
 		copied: 'Kopiert!',
 		userCode: 'Benutzercode',
 		copyCode: 'Code kopieren',
@@ -233,10 +241,11 @@ export const de = {
 				name: 'Kontotyp',
 				desc: 'Wählen Sie, mit welcher Art von Microsoft-Konto Sie sich verbinden.',
 				personal: 'Privat (Microsoft-Konto)',
-				workSchool: 'Geschäftlich oder Schule (beliebige Organisation)',
+				workSchool: 'Geschäftlich oder Schule',
 				tenant: 'Geschäftlich oder Schule (bestimmte Organisation)',
 				tenantIdName: 'Mandanten-ID',
-				tenantIdDesc: 'Die Entra ID-Mandanten-ID (Verzeichnis-ID), gegen die angemeldet wird.',
+				tenantIdDesc:
+					'Optional: Mandanten-ID (Verzeichnis-ID) für eine organisationsspezifische App.',
 				tenantIdPlaceholder: 'z. B. 11111111-1111-1111-1111-111111111111',
 				appFolderUnavailable:
 					'Der App-Ordner-Modus ist für geschäftliche und Schulkonten nicht verfügbar.',
@@ -375,6 +384,10 @@ export const de = {
 			},
 		},
 		advanced: {
+			deviceCodeFallback: {
+				name: 'Anmeldung mit Gerätecode verwenden',
+				desc: 'Gerätecode statt Browseranmeldung verwenden. Einige Organisationen blockieren diese Methode.',
+			},
 			heading: 'Erweitert',
 			logLevel: {
 				name: 'Protokollebene',
@@ -414,7 +427,7 @@ export const de = {
 				toggleDesc:
 					'Verwenden Sie Ihre eigene Azure AD-App-Registrierung. Siehe README für Einrichtungsanweisungen.',
 				name: 'Benutzerdefinierte Client-ID',
-				desc: 'Ihre Azure AD-Anwendungs-(Client-)ID',
+				desc: 'Optional: Azure AD-Anwendungs-(Client-)ID. Leer lassen für den Standard.',
 				helpPrefix: 'Siehe ',
 				requiredNote: ' Für Geschäfts- und Schulkonten erforderlich.',
 				helpLink: 'Anleitung zur Einrichtung einer benutzerdefinierten Client-ID',

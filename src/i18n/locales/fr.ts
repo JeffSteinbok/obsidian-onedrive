@@ -149,6 +149,12 @@ export const fr = {
 		},
 	},
 	folderBrowser: {
+		newFolder: 'Nouveau dossier',
+		folderName: 'Nom du dossier',
+		createFolder: 'Créer',
+		invalidFolderName: 'Saisissez un nom valide pour un seul dossier.',
+		folderExists: 'Un dossier portant ce nom existe déjà.',
+		createError: 'Impossible de créer le dossier : {{message}}',
 		title: 'Sélectionner un dossier OneDrive',
 		selectCurrent: 'Sélectionner "/{{path}}"',
 		selectRoot: 'Sélectionner tout le {{label}} (racine)',
@@ -170,6 +176,7 @@ export const fr = {
 	},
 	authModal: {
 		title: 'Connecter à OneDrive',
+		browserInstructions: 'Connectez-vous dans le navigateur, puis revenez dans Obsidian.',
 		instructions: 'Pour connecter votre compte OneDrive, suivez ces étapes:',
 		openLinkStep: 'Ouvrez ce lien dans votre navigateur: {{verificationUri}}',
 		enterCodePrefix: 'Entrez ce code: ',
@@ -178,6 +185,7 @@ export const fr = {
 		returnStep: 'Revenez ici et cliquez sur "J\'ai terminé l\'authentification"',
 		verificationUrl: 'URL de vérification',
 		copyUrl: "Copier l'URL",
+		copyFailed: 'Impossible de copier le lien de connexion.',
 		copied: 'Copié!',
 		userCode: 'Code utilisateur',
 		copyCode: 'Copier le code',
@@ -233,10 +241,11 @@ export const fr = {
 				name: 'Type de compte',
 				desc: 'Choisissez le type de compte Microsoft avec lequel vous vous connectez.',
 				personal: 'Personnel (compte Microsoft)',
-				workSchool: 'Professionnel ou scolaire (toute organisation)',
+				workSchool: 'Professionnel ou scolaire',
 				tenant: 'Professionnel ou scolaire (organisation spécifique)',
 				tenantIdName: 'ID de locataire',
-				tenantIdDesc: "L'ID de locataire (répertoire) Entra ID auquel se connecter.",
+				tenantIdDesc:
+					"Facultatif : ID de locataire (annuaire) pour une application de l'organisation.",
 				tenantIdPlaceholder: 'ex. 11111111-1111-1111-1111-111111111111',
 				appFolderUnavailable:
 					"Le mode Dossier d'application n'est pas disponible pour les comptes professionnels ou scolaires.",
@@ -376,6 +385,10 @@ export const fr = {
 			},
 		},
 		advanced: {
+			deviceCodeFallback: {
+				name: 'Utiliser la connexion par code d’appareil',
+				desc: 'Utilise un code d’appareil au lieu du navigateur. Certaines organisations bloquent cette méthode.',
+			},
 			heading: 'Avancé',
 			logLevel: {
 				name: 'Niveau de journalisation',
@@ -415,7 +428,7 @@ export const fr = {
 				toggleDesc:
 					"Utilisez votre propre enregistrement d'application Azure AD. Consultez le README pour les instructions de configuration.",
 				name: 'ID client personnalisé',
-				desc: "Votre ID d'Application (client) Azure AD",
+				desc: "Facultatif : ID d'application (client) Azure AD. Laissez vide pour utiliser la valeur par défaut.",
 				helpPrefix: 'Voir ',
 				requiredNote: ' Requis pour les comptes professionnels ou scolaires.',
 				helpLink: "Guide de configuration d'ID client personnalisé",

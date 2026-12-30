@@ -28,6 +28,11 @@ const mocks = vi.hoisted(() => {
 		authenticate: vi.fn(),
 		cancelPolling: vi.fn(),
 	};
+	const pkceClient = {
+		authenticate: vi.fn(),
+		cancel: vi.fn(),
+		handleCallback: vi.fn(),
+	};
 
 	const oneDriveClient = {
 		setRemoteDrive: vi.fn(),
@@ -101,6 +106,7 @@ const mocks = vi.hoisted(() => {
 		logger,
 		tokenStorage,
 		deviceCodeClient,
+		pkceClient,
 		oneDriveClient,
 		syncEngine,
 		syncStateManager,
@@ -178,6 +184,12 @@ vi.mock('../../src/auth/deviceCodeFlow', () => ({
 	DeviceCodeFlowClient: mocks.DeviceCodeFlowClient,
 }));
 
+vi.mock('../../src/auth/pkceFlow', () => ({
+	PkceAuthClient: vi.fn().mockImplementation(function () {
+		return mocks.pkceClient;
+	}),
+}));
+
 vi.mock('../../src/auth/authProvider', () => ({
 	OneDriveAuthProvider: mocks.OneDriveAuthProvider,
 }));
@@ -217,6 +229,10 @@ vi.mock('../../src/ui/settings', () => ({
 vi.mock('../../src/ui/statusBar', () => ({
 	StatusBarManager: mocks.StatusBarManager,
 	SyncStatus: { IDLE: 'idle', SYNCING: 'syncing', ERROR: 'error', DISCONNECTED: 'disconnected' },
+}));
+
+vi.mock('../../src/ui/browserAuthModal', () => ({
+	BrowserAuthModal: mocks.DeviceCodeModal,
 }));
 
 vi.mock('../../src/ui/authModal', () => ({
@@ -395,16 +411,19 @@ describe('OneDriveSyncPlugin', () => {
 		expect(plugin.settings.accountType).toBe('personal');
 	});
 
-	it('loadSettings forces work/school accounts out of App Folder mode', async () => {
-		(plugin as any).loadData = vi.fn().mockResolvedValue({
-			accountType: 'work-school',
-			accessMode: OneDriveAccessMode.APP_FOLDER,
-		});
+	it.each(['work-school', 'tenant'] as const)(
+		'loadSettings preserves App Folder mode for %s',
+		async (accountType) => {
+			(plugin as any).loadData = vi.fn().mockResolvedValue({
+				accountType,
+				accessMode: OneDriveAccessMode.APP_FOLDER,
+			});
 
-		await plugin.loadSettings();
+			await plugin.loadSettings();
 
-		expect(plugin.settings.accessMode).toBe(OneDriveAccessMode.FULL_ACCESS);
-	});
+			expect(plugin.settings.accessMode).toBe(OneDriveAccessMode.APP_FOLDER);
+		}
+	);
 
 	it('loadSettings trims identity fields and drops blank ones', async () => {
 		(plugin as any).loadData = vi.fn().mockResolvedValue({
@@ -568,7 +587,7 @@ describe('OneDriveSyncPlugin', () => {
 				expect(mocks.eventManager.startListening).toHaveBeenCalledTimes(1);
 
 				if (change === 'sign-in') {
-					mocks.deviceCodeClient.authenticate.mockResolvedValueOnce({
+					mocks.pkceClient.authenticate.mockResolvedValueOnce({
 						access_token: 'at',
 						refresh_token: 'rt',
 						expires_in: 3600,
@@ -798,7 +817,7 @@ describe('OneDriveSyncPlugin', () => {
 				refresh_token: string;
 				expires_in: number;
 			}) => void;
-			mocks.deviceCodeClient.authenticate.mockReturnValueOnce(
+			mocks.pkceClient.authenticate.mockReturnValueOnce(
 				new Promise((resolve) => {
 					finish = resolve;
 				})
@@ -850,6 +869,29 @@ describe('OneDriveSyncPlugin', () => {
 		expect(plugin.settings.remoteRootName).toBe('SharedVault');
 		expect(plugin.settings.remoteRelativePathInShared).toBe('Obsidian');
 		expect(plugin.settings.remoteRootPath).toBe('/SharedVault');
+	});
+
+	it('creates picker folders only when connected in App Folder mode', async () => {
+		await plugin.onload();
+		const createFolder = vi.fn().mockResolvedValue({});
+		(plugin as any).oneDriveClient = { createFolder };
+		plugin.settings.accessMode = OneDriveAccessMode.APP_FOLDER;
+		plugin.settings.appFolderSubpath = 'Existing';
+
+		await plugin.createAppFolderForPicker('Parent', 'New');
+		expect(createFolder).toHaveBeenCalledExactlyOnceWith('Parent', 'New', false);
+		expect(plugin.settings.appFolderSubpath).toBe('Existing');
+
+		plugin.settings.accessMode = OneDriveAccessMode.FULL_ACCESS;
+		await expect(plugin.createAppFolderForPicker('', 'New')).rejects.toThrow(
+			'Not connected in App Folder mode'
+		);
+		(plugin as any).oneDriveClient = undefined;
+		plugin.settings.accessMode = OneDriveAccessMode.APP_FOLDER;
+		await expect(plugin.createAppFolderForPicker('', 'New')).rejects.toThrow(
+			'Not connected in App Folder mode'
+		);
+		expect(createFolder).toHaveBeenCalledOnce();
 	});
 
 	it('onAppFolderSubpathChanged resets app settings and plugin sync options for a new subpath', async () => {
@@ -1066,7 +1108,7 @@ describe('OneDriveSyncPlugin', () => {
 		expect((plugin as any).oneDriveClient).toBeUndefined();
 		expect(plugin.settings.remoteDriveId).toBe('shared-drive');
 
-		mocks.deviceCodeClient.authenticate.mockResolvedValue({
+		mocks.pkceClient.authenticate.mockResolvedValue({
 			access_token: 'new-access-token',
 			refresh_token: 'new-refresh-token',
 			expires_in: 3600,
@@ -1162,11 +1204,11 @@ describe('OneDriveSyncPlugin', () => {
 		expect(mocks.tokenStorage.clearTokens).not.toHaveBeenCalled();
 	});
 
-	it('shares one device-code modal until authentication settles and permits retry', async () => {
+	it('shares one browser authentication modal until authentication settles and permits retry', async () => {
 		await plugin.onload();
 		let rejectFlow!: (error: Error) => void;
-		mocks.deviceCodeClient.authenticate.mockImplementationOnce((showCode) => {
-			showCode('ABCD', 'https://example.com');
+		mocks.pkceClient.authenticate.mockImplementationOnce((showCode) => {
+			showCode('https://example.com');
 			return new Promise((_, reject) => {
 				rejectFlow = reject;
 			});
@@ -1174,7 +1216,7 @@ describe('OneDriveSyncPlugin', () => {
 
 		const first = plugin.authenticate();
 		const second = plugin.authenticate();
-		expect(mocks.deviceCodeClient.authenticate).toHaveBeenCalledOnce();
+		expect(mocks.pkceClient.authenticate).toHaveBeenCalledOnce();
 		expect(mocks.deviceCodeModal.open).toHaveBeenCalledOnce();
 
 		rejectFlow(new Error('expired'));
@@ -1184,17 +1226,36 @@ describe('OneDriveSyncPlugin', () => {
 		]);
 		expect(mocks.deviceCodeModal.close).toHaveBeenCalledOnce();
 
-		mocks.deviceCodeClient.authenticate.mockRejectedValueOnce(new Error('retry'));
+		mocks.pkceClient.authenticate.mockRejectedValueOnce(new Error('retry'));
 		await expect(plugin.authenticate()).rejects.toThrow('retry');
-		expect(mocks.deviceCodeClient.authenticate).toHaveBeenCalledTimes(2);
+		expect(mocks.pkceClient.authenticate).toHaveBeenCalledTimes(2);
 	});
 
-	it('authenticate refuses to start for a work/school account with no custom client ID', async () => {
+	it('authenticate uses the default client ID and app folder scope for work accounts', async () => {
 		(plugin as any).loadData = vi.fn().mockResolvedValue({ accountType: 'work-school' });
 		await plugin.onload();
+		mocks.DeviceCodeFlowClient.mockClear();
+		mocks.pkceClient.authenticate.mockRejectedValueOnce(new Error('test stop'));
 
-		await expect(plugin.authenticate()).rejects.toThrow(/custom client id/i);
+		await expect(plugin.authenticate()).rejects.toThrow('test stop');
+		expect(mocks.DeviceCodeFlowClient).toHaveBeenCalledWith(
+			expect.objectContaining({
+				DEVICE_CODE: 'https://login.microsoftonline.com/organizations/oauth2/v2.0/devicecode',
+			}),
+			['User.Read', 'Files.ReadWrite.AppFolder', 'offline_access'],
+			'49ec1ec3-7237-4b7b-89e0-aeb6565fc70b'
+		);
 		expect(mocks.deviceCodeClient.authenticate).not.toHaveBeenCalled();
+	});
+
+	it('uses device-code authentication only when the fallback is enabled', async () => {
+		(plugin as any).loadData = vi.fn().mockResolvedValue({ useDeviceCodeFallback: true });
+		await plugin.onload();
+		mocks.deviceCodeClient.authenticate.mockRejectedValueOnce(new Error('test stop'));
+
+		await expect(plugin.authenticate()).rejects.toThrow('test stop');
+		expect(mocks.deviceCodeClient.authenticate).toHaveBeenCalledOnce();
+		expect(mocks.pkceClient.authenticate).not.toHaveBeenCalled();
 	});
 
 	it('authenticate refuses to start for a tenant account with no tenant ID', async () => {
@@ -1204,7 +1265,7 @@ describe('OneDriveSyncPlugin', () => {
 		await plugin.onload();
 
 		await expect(plugin.authenticate()).rejects.toThrow(/tenant id/i);
-		expect(mocks.deviceCodeClient.authenticate).not.toHaveBeenCalled();
+		expect(mocks.pkceClient.authenticate).not.toHaveBeenCalled();
 	});
 
 	it('authenticate proceeds for a tenant account once client ID and tenant ID are configured', async () => {
@@ -1214,7 +1275,7 @@ describe('OneDriveSyncPlugin', () => {
 			tenantId: 'my-tenant',
 		});
 		await plugin.onload();
-		mocks.deviceCodeClient.authenticate.mockResolvedValue({
+		mocks.pkceClient.authenticate.mockResolvedValue({
 			access_token: 'at',
 			refresh_token: 'rt',
 			expires_in: 3600,
@@ -1224,7 +1285,7 @@ describe('OneDriveSyncPlugin', () => {
 
 		await plugin.authenticate();
 
-		expect(mocks.deviceCodeClient.authenticate).toHaveBeenCalled();
+		expect(mocks.pkceClient.authenticate).toHaveBeenCalled();
 	});
 
 	describe('when GET /me fails after sign-in (#208)', () => {
@@ -1239,7 +1300,7 @@ describe('OneDriveSyncPlugin', () => {
 				accessMode: OneDriveAccessMode.APP_FOLDER,
 			});
 			await plugin.onload();
-			mocks.deviceCodeClient.authenticate.mockResolvedValue({
+			mocks.pkceClient.authenticate.mockResolvedValue({
 				access_token: 'at',
 				refresh_token: 'rt',
 				expires_in: 3600,
@@ -1297,7 +1358,7 @@ describe('OneDriveSyncPlugin', () => {
 				connectedUser: { id: 'old', displayName: 'Old User', userPrincipalName: 'old@test.com' },
 			});
 			await plugin.onload();
-			mocks.deviceCodeClient.authenticate.mockResolvedValue({
+			mocks.pkceClient.authenticate.mockResolvedValue({
 				access_token: 'at',
 				refresh_token: 'rt',
 				expires_in: 3600,
@@ -1391,7 +1452,7 @@ describe('OneDriveSyncPlugin', () => {
 		});
 		await plugin.onload();
 
-		mocks.deviceCodeClient.authenticate.mockResolvedValue({
+		mocks.pkceClient.authenticate.mockResolvedValue({
 			access_token: 'at',
 			refresh_token: 'rt',
 			expires_in: 3600,
