@@ -56,7 +56,7 @@ By default the plugin uses a shared Azure AD app registration. For privacy or ra
 7. Under **Authentication** → enable **Allow public client flows**
 8. Add delegated Microsoft Graph permissions `User.Read`, `offline_access`, and `Files.ReadWrite.AppFolder` (or `Files.ReadWrite.All` for Full Access)
 
-Then paste the client ID into Settings → OneDrive Sync → Advanced → Custom client ID.
+Then enable **Use custom client ID** under Settings → OneDrive Sync → Advanced and paste the client ID.
 
 ### Work or school (Entra ID) accounts
 
@@ -70,12 +70,12 @@ The bundled registration is used unless a custom application ID is provided. If 
 6. After registration, copy the **Application (client) ID**, and the **Directory (tenant) ID** if using an organization-specific registration
 7. Under **Authentication** → enable **Allow public client flows**
 8. Under **API permissions** → add delegated Microsoft Graph permissions: `User.Read`, `offline_access`, and `Files.ReadWrite.AppFolder` for App Folder mode. For Full Access mode instead, use `Files.ReadWrite.All`, which also permits browsing and syncing shared folders
-9. Click **Grant admin consent** — many tenants require this before any user can sign in, regardless of the permissions requested
+9. If your organization's policy requires administrator consent, ask an administrator to grant it. Organization-wide consent approves the requested permissions for the organization; do not grant it unless intended.
 
 Then in Settings → OneDrive Sync:
 
 1. Set **Account type** to **Work or school**
-2. Optionally paste the **Application (client) ID** into **Custom client ID**
+2. Optionally paste the **Application (client) ID** into **Custom client ID** under Authentication
 3. If the registration requires a tenant-specific authority, enter its **Tenant ID**
 4. Choose **App Folder** under **Access mode** for limited access, then connect through the browser
 
@@ -91,7 +91,7 @@ Changing an existing connection from Full Access to App Folder requires reconnec
 
 ## Advanced Settings
 
-These settings are available under Settings → OneDrive Sync → Advanced:
+These settings are available under Settings → OneDrive Sync → Advanced unless otherwise noted:
 
 | Setting                            | Description                                                                                                                                              |
 | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -99,9 +99,9 @@ These settings are available under Settings → OneDrive Sync → Advanced:
 | **Large Delete Warning Threshold** | Pause and ask before a sync that would delete this many files. Helps catch unintended remote deletions. Set to 0 to disable.                             |
 | **Reset Sync Token**               | Force a full re-read from OneDrive on the next sync. Use if files appear missing or out of date. Upload-biased: local-only files will be re-uploaded.    |
 | **Reconcile from Cloud**           | Treat cloud as authoritative. Deletes local files that no longer exist in OneDrive and downloads anything missing. Planned changes require confirmation. |
-| **Account Type**                   | Personal or work/school. See [Account Types](#account-types) above.                                                                                      |
-| **Tenant ID**                      | Optional tenant-specific authority for a work/school app registration.                                                                                   |
-| **Custom Client ID**               | Optional Azure AD app registration override (see above).                                                                                                 |
+| **Account Type**                   | Under Authentication: personal or work/school. See [Account Types](#account-types) above.                                                                |
+| **Tenant ID**                      | Under Authentication: optional tenant-specific authority for a work/school app registration.                                                             |
+| **Custom Client ID**               | Optional app registration override under Authentication for work/school or Advanced for personal accounts (see above).                                   |
 | **Use device-code sign-in**        | Optional fallback instead of browser sign-in. Some organizations block device-code authentication.                                                       |
 
 ## Experimental Settings
