@@ -147,6 +147,12 @@ export const es = {
 		},
 	},
 	folderBrowser: {
+		newFolder: 'Nueva carpeta',
+		folderName: 'Nombre de carpeta',
+		createFolder: 'Crear',
+		invalidFolderName: 'Introduce un nombre válido para una sola carpeta.',
+		folderExists: 'Ya existe una carpeta con ese nombre.',
+		createError: 'No se pudo crear la carpeta: {{message}}',
 		title: 'Seleccionar carpeta de OneDrive',
 		selectCurrent: 'Seleccionar "/{{path}}"',
 		selectRoot: 'Seleccionar todo {{label}} (raíz)',
@@ -168,6 +174,7 @@ export const es = {
 	},
 	authModal: {
 		title: 'Conectar a OneDrive',
+		browserInstructions: 'Inicia sesión en el navegador y vuelve a Obsidian.',
 		instructions: 'Para conectar tu cuenta de OneDrive, sigue estos pasos:',
 		openLinkStep: 'Abre este enlace en tu navegador: {{verificationUri}}',
 		enterCodePrefix: 'Ingresa este código: ',
@@ -176,6 +183,7 @@ export const es = {
 		returnStep: 'Regresa aquí y haz clic en "He completado la autenticación"',
 		verificationUrl: 'URL de verificación',
 		copyUrl: 'Copiar URL',
+		copyFailed: 'No se pudo copiar el enlace de inicio de sesión.',
 		copied: '¡Copiado!',
 		userCode: 'Código de usuario',
 		copyCode: 'Copiar código',
@@ -231,10 +239,11 @@ export const es = {
 				name: 'Tipo de cuenta',
 				desc: 'Elige con qué tipo de cuenta de Microsoft te estás conectando.',
 				personal: 'Personal (cuenta de Microsoft)',
-				workSchool: 'Trabajo o escuela (cualquier organización)',
+				workSchool: 'Trabajo o escuela',
 				tenant: 'Trabajo o escuela (organización específica)',
 				tenantIdName: 'ID de inquilino',
-				tenantIdDesc: 'El ID de inquilino (directorio) de Entra ID contra el que iniciar sesión.',
+				tenantIdDesc:
+					'Opcional: ID de inquilino (directorio) para una aplicación de la organización.',
 				tenantIdPlaceholder: 'p. ej. 11111111-1111-1111-1111-111111111111',
 				appFolderUnavailable:
 					'El modo de carpeta de la app no está disponible para cuentas de trabajo o escuela.',
@@ -372,6 +381,10 @@ export const es = {
 			},
 		},
 		advanced: {
+			deviceCodeFallback: {
+				name: 'Usar inicio de sesión con código de dispositivo',
+				desc: 'Usa un código de dispositivo en vez del navegador. Algunas organizaciones bloquean este método.',
+			},
 			heading: 'Avanzado',
 			logLevel: {
 				name: 'Nivel de registro',
@@ -411,7 +424,7 @@ export const es = {
 				toggleDesc:
 					'Usa tu propio registro de aplicación Azure AD. Consulta el README para instrucciones de configuración.',
 				name: 'ID de cliente personalizado',
-				desc: 'Tu ID de Aplicación (cliente) de Azure AD',
+				desc: 'Opcional: ID de aplicación (cliente) de Azure AD. Déjalo vacío para usar el predeterminado.',
 				helpPrefix: 'Consulta ',
 				requiredNote: ' Requerido para cuentas de trabajo o escuela.',
 				helpLink: 'Guía de configuración de ID de cliente personalizado',

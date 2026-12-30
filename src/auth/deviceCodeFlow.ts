@@ -1,6 +1,5 @@
 /**
- * OAuth 2.0 Device Code Flow implementation
- * Mobile-friendly authentication without custom URL schemes
+ * OAuth 2.0 device-code fallback and token refresh implementation.
  *
  * ## Why we implement OAuth manually instead of using @azure/msal-node
  *
@@ -13,13 +12,13 @@
  * - `@azure/msal-node` requires Node.js APIs unavailable in mobile WebViews
  * - `@azure/msal-browser` uses redirect flows incompatible with Obsidian's sandboxed environment
  *
- * Our solution: Implement Device Code Flow manually using Obsidian's `requestUrl()` API,
+ * The optional Device Code Flow uses Obsidian's `requestUrl()` API,
  * which is provided consistently across all platforms. This gives us:
  * - Single code path for desktop + mobile
  * - No platform-specific dependencies
  * - Full control over token storage (using Obsidian's SecretStorage)
  *
- * The implementation follows the OAuth 2.0 Device Authorization Grant (RFC 8628):
+ * The fallback follows the OAuth 2.0 Device Authorization Grant (RFC 8628):
  * 1. Request device code from Microsoft
  * 2. User visits verification URL and enters code
  * 3. Poll token endpoint until user completes auth

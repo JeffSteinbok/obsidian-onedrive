@@ -32,7 +32,7 @@ npm run format:check # Check formatting
 ```
 obsidian-onedrive/
 ├── src/
-│   ├── auth/          # Authentication (Device Code Flow, token storage)
+│   ├── auth/          # Authentication (PKCE, device-code fallback, token storage)
 │   ├── api/           # OneDrive API client (Graph API, chunked upload)
 │   ├── i18n/          # Localization and translations
 │   ├── sync/          # Sync engine (event manager, conflict resolver)

@@ -15,8 +15,9 @@
 ## Authentication fails
 
 - Check that **Account type** in settings matches your account: personal (@outlook.com, @hotmail.com, etc.) or work/school
-- Work and school accounts need a one-time app registration first; see [Account Types](ADVANCED.md#account-types)
-- Check that you entered the device code correctly
+- Work and school accounts may need administrator consent; see [Account Types](ADVANCED.md#account-types)
+- For a custom application ID, register `obsidian://onedrive-sync-auth` as a mobile and desktop redirect URI
+- Check that the browser is allowed to return to Obsidian. Device-code sign-in can be selected under Advanced if your organization permits it.
 - Try disconnecting and reconnecting
 
 ## "Connected (account name unavailable)"

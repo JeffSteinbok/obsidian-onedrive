@@ -367,6 +367,37 @@ describe('OneDriveClient', () => {
 			expect(getItemByPathSpy).toHaveBeenCalledWith('parent/New Folder');
 		});
 
+		it('reports conflicts when creating a folder explicitly', async () => {
+			const getItemByPathSpy = vi.spyOn(client, 'getItemByPath');
+			mockApiGet.mockResolvedValue({ id: 'parent-id', name: 'parent' });
+			mockApiPost.mockRejectedValue(
+				Object.assign(new Error('A name conflict occurred'), { code: 'nameAlreadyExists' })
+			);
+
+			await expect(client.createFolder('parent', 'New Folder', false)).rejects.toMatchObject({
+				code: 'nameAlreadyExists',
+			});
+			expect(getItemByPathSpy).not.toHaveBeenCalled();
+		});
+
+		it.each([
+			['', '/me/drive/special/approot'],
+			['Parent/Nested', '/me/drive/special/approot:/Parent/Nested'],
+		])('creates explicitly within App Folder path "%s"', async (path, endpoint) => {
+			mockApiGet.mockResolvedValue({ id: 'parent-id' });
+			mockApiPost.mockResolvedValue({ id: 'new-id', name: 'New' });
+
+			await client.createFolder(path, 'New', false);
+
+			expect(mockClient.api).toHaveBeenCalledWith(endpoint);
+			expect(mockClient.api).toHaveBeenCalledWith('/me/drive/items/parent-id/children');
+			expect(mockApiPost).toHaveBeenCalledWith({
+				name: 'New',
+				folder: {},
+				'@microsoft.graph.conflictBehavior': 'fail',
+			});
+		});
+
 		// Graph answers a create POSTed to /me/drive/special/approot/children
 		// with 400 invalidRequest (#191)
 		it('creates App Folder root children under the App Folder item id, not its alias', async () => {
