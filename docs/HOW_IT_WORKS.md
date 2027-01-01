@@ -1,37 +1,27 @@
-# How It Works
+# How sync works
 
-## Event-Driven Sync
+[Back to setup](../README.md) · [Configuration and commands](CONFIGURATION.md) · [Troubleshooting](TROUBLESHOOTING.md)
 
-Instead of polling OneDrive every few minutes (battery-draining), this plugin uses **event-driven sync**:
+Each device works with its own local files. The plugin connects the top level of that vault to the OneDrive folder you select. For example, if you choose `Notebook`, the local note `Trips/Paris.md` syncs to `Notebook/Trips/Paris.md`, regardless of the local vault name.
 
-1. Listens to Obsidian vault events: `create`, `modify`, `delete`, `rename`
-2. Throttles events with a 3-second delay (prevents excessive syncs during rapid changes)
-3. Only syncs when files actually change
-4. Dramatically better battery life on mobile!
+## First sync
 
-## Sync Process
+Signing in doesn't pick a folder. Once you confirm a folder, automatic triggers can run. Use **Sync Now** to start without waiting.
 
-1. **Detect Changes**: Compare local vault with OneDrive state
-2. **Determine Direction**: Decide whether to upload, download, or skip each file
-3. **Handle Conflicts**: Use configured strategy if both sides changed
-4. **Execute Operations**: Upload/download files in small parallel batches as needed
-5. **Update State**: Track last sync time and file hashes
+The first sync checks both sides. It uploads local-only files and downloads OneDrive-only files within your [sync rules](ADVANCED.md#excluded-folders). If files at the same path differ, the OneDrive copy can replace the local one. That's why [setup](../README.md) starts with an empty OneDrive folder for the original vault and a fresh local vault on each additional device.
 
-## Conflict Resolution
+## When sync runs
 
-**Last Write Wins (Default)**:
+With the [default settings](CONFIGURATION.md#timing-and-notifications), the plugin waits 3 seconds after the last local change and checks OneDrive every 5 minutes. When you reopen a configured vault, it also schedules a sync 10 seconds after initialization. Keep Obsidian open and in the foreground on mobile until transfers finish.
 
-- Compares modification times
-- Newer file overwrites older file
-- Simple and automatic
+The plugin tracks file changes since the last sync, including renames and deletions. Deleting a synced note can remove it from your other devices, so keep a separate backup.
 
-**Create Duplicate**:
+## Conflict resolution
 
-- Saves the remote version beside the original, for example `notes/note (conflict 2026-05-25 12-30-45).md`
-- Keeps both versions
-- You manually merge later
+If you edit the same note on two devices before syncing, the plugin can detect competing changes. **Settings → OneDrive Sync → Conflict resolution** controls how it handles them.
 
-**Manual**:
+- **Last write wins** (default) keeps the version with the later modification time. A tie favors OneDrive. An inaccurate device clock can cause lost edits.
+- **Create duplicate** keeps the local file at its original path and saves the incoming version alongside it, for example `Paris (conflict 2026-05-25 12-30-45).md`. Compare the two files and combine the edits you want.
+- **Manual (review conflicts with diff)** queues conflicts for review. Open **Show sync conflicts** in the command palette. **Accept Current Change** keeps the local version for upload. **Accept Incoming Change** replaces it with the OneDrive version. **Accept Both Changes** keeps the local file and saves the incoming version separately.
 
-- Shows a modal asking which version to keep
-- You decide for each conflict. **Accept Both Changes** saves the incoming version beside the original.
+After resolving a conflict, run **Sync now** and check the result on your other device.

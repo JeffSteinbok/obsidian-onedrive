@@ -1,154 +1,123 @@
-# Advanced Usage
+# Advanced usage
 
-This document covers advanced configuration options for power users.
+[Back to setup](../README.md) · [Configuration and commands](CONFIGURATION.md) · [Troubleshooting](TROUBLESHOOTING.md) · [Beta testing](BETA.md)
 
-## `.syncIgnore` File
+[Manual installation](#manual-installation) · [Accounts](#account-types) · [Permissions](#access-modes) · [Sharing](#sharing-a-vault) · [Exclusions](#excluded-folders) · [Recovery](#recovery)
 
-Create a `.syncIgnore` file at your vault root to exclude files and folders from sync. The matcher now follows `.gitignore` glob and anchoring rules for exclusions. Review existing patterns when upgrading because the same rule can now match different paths.
+## Manual installation
 
-- One pattern per line
-- `#` starts a comment
-- `!` negation patterns are not supported
-- A bare name such as `private` matches files and folders at any depth, including the contents of matching folders.
-- A trailing slash restricts a pattern to folders. `private/` matches both `private/` and `notes/private/`.
-- A leading slash or a slash between path components anchors the pattern to the vault root. `/private/` matches only the top-level folder, and `attachments/videos/` matches that exact folder path.
-- `*` matches zero or more characters within a path component, `?` matches one character, and `[ab]` matches either `a` or `b`. For example, `draft?.md` matches `draft1.md`, and `draft[ab].md` matches `drafta.md` and `draftb.md`.
-- Backslashes are treated as path separators. `notes\private\` works like `notes/private/`.
-- Use `**` to match across folder levels, as in `attachments/**/scratch.md`.
+1. Download `main.js`, `manifest.json` and `styles.css` from the same [stable release](https://github.com/JeffSteinbok/obsidian-onedrive/releases/latest).
+2. In the vault's configuration folder, create `plugins/onedrive-sync/` and place the three files directly inside it. The default path is `.obsidian/plugins/onedrive-sync/`.
+3. Reopen the vault. Under **Settings → Community plugins**, turn on community plugins and enable **OneDrive Sync**. Follow the [connection and folder steps](../README.md#sync-an-existing-vault).
 
-**Example `.syncIgnore`:**
+## Account types
 
-```
-# Don't sync my private notes
-private/
+In **Settings → OneDrive Sync → Authentication**, choose **Personal (Microsoft account)** or **Work or school** before connecting. Both support the bundled registration and either access mode.
 
-# Skip temporary files
-*.tmp
-*.bak
+Browser sign-in uses OAuth authorization code flow with PKCE. If the default browser doesn't work, choose **Copy URL** and open the link in another browser on the same device. Let it open Obsidian and return to the vault where you started.
 
-# Skip large media folder
-attachments/videos/
-```
+For device-code sign-in, turn on **Advanced → Use device-code sign-in** before connecting. Follow the link shown by the plugin, enter the code from your own sign-in and return to Obsidian to select **I've completed authentication**. Never share the code or sign-in link.
 
-## Account Types
+### Work and school account limitations
 
-Settings → OneDrive Sync → Authentication → **Account type** controls which Microsoft identity authority the plugin signs in against:
+Your organization may require an approved device, administrator consent or its own app registration. Some organizations block device codes. If sign-in is blocked, ask your administrator which options are allowed.
 
-| Account type           | Use for                                                          | Custom client ID |
-| ---------------------- | ---------------------------------------------------------------- | ---------------- |
-| **Personal** (default) | Consumer Microsoft accounts (outlook.com, hotmail.com, live.com) | Optional         |
-| **Work or school**     | Entra ID (Azure AD) work or school accounts                      | Optional         |
+## Access modes
 
-The plugin uses its bundled app registration by default. Work or school sign-in may require administrator consent or an organization-specific app registration, depending on tenant policy. Existing tenant-specific settings are preserved.
+**App Folder (Recommended)** requests file access to the [app folder](https://learn.microsoft.com/en-us/graph/onedrive-sharepoint-appfolder) in OneDrive. Look under `Apps` for the app registration's name, which can vary. **Vault subfolder** selects a location inside it. Use a separate subfolder for each vault.
 
-## Custom Client ID
+**Full Access (Advanced)** requests read and write access to all files the signed-in user can access. The plugin syncs the location you choose under **Remote folder**. Use this mode for an existing folder outside the app folder or a shared folder. Avoid selecting the entire drive.
 
-### Personal Microsoft accounts
+Changing mode requires reconnecting. Resolve pending conflicts first, then verify the account and folder before syncing. Changing the setting doesn't revoke permissions already granted to the app in Microsoft.
 
-By default the plugin uses a shared Azure AD app registration. For privacy or rate-limit reasons you can bring your own:
+### Security and privacy
 
-1. Go to [Azure Portal](https://portal.azure.com) → Microsoft Entra ID → App registrations
-2. Click **New registration**
-3. Name: `Obsidian OneDrive Sync` (or anything you like)
-4. Supported account types: **Personal Microsoft accounts only**
-5. Under **Authentication** → **Mobile and desktop applications**, add the redirect URI `obsidian://onedrive-sync-auth`
-6. After registration, copy the **Application (client) ID**
-7. Under **Authentication** → enable **Allow public client flows**
-8. Add delegated Microsoft Graph permissions `User.Read`, `offline_access`, and `Files.ReadWrite.AppFolder` (or `Files.ReadWrite.All` for Full Access)
+The plugin signs in through Microsoft and uses Microsoft Graph to transfer files directly to and from OneDrive. Both modes request `User.Read` for profile information and `offline_access` to refresh the connection. App Folder requests `Files.ReadWrite.AppFolder`. Full Access requests `Files.ReadWrite.All`.
 
-Then enable **Use custom client ID** under Settings → OneDrive Sync → Advanced and paste the client ID.
+Access and refresh tokens go into Obsidian's [SecretStorage](https://docs.obsidian.md/plugins/guides/secret-storage). The plugin keeps settings, sync history and account display information in its own folder. Only install plugins you trust, especially if you enable syncing plugin code or data.
 
-### Work or school (Entra ID) accounts
+## Custom client ID
 
-The bundled registration is used unless a custom application ID is provided. If your organization requires its own registration, ask your administrator for its application ID and, if needed, tenant ID, or register an application:
+If your administrator provides an application ID, skip registration and [enter the ID in Obsidian](#enter-the-id-in-obsidian). Use the same registration on every device to reach the same app folder.
 
-1. Go to [Azure Portal](https://portal.azure.com) → Microsoft Entra ID → App registrations
-2. Click **New registration**
-3. Name: `Obsidian OneDrive Sync` (or anything you like)
-4. Supported account types: **Accounts in this organizational directory only** or **Accounts in any organizational directory**
-5. Under **Authentication** → **Mobile and desktop applications**, add the redirect URI `obsidian://onedrive-sync-auth`
-6. After registration, copy the **Application (client) ID**, and the **Directory (tenant) ID** if using an organization-specific registration
-7. Under **Authentication** → enable **Allow public client flows**
-8. Under **API permissions** → add delegated Microsoft Graph permissions: `User.Read`, `offline_access`, and `Files.ReadWrite.AppFolder` for App Folder mode. For Full Access mode instead, use `Files.ReadWrite.All`, which also permits browsing and syncing shared folders
-9. If your organization's policy requires administrator consent, ask an administrator to grant it. Organization-wide consent approves the requested permissions for the organization; do not grant it unless intended.
+### Register an application
 
-Then in Settings → OneDrive Sync:
+1. Follow [Microsoft's registration guide](https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-register-app) to open **Entra ID → App registrations → New registration** in the Microsoft Entra admin center. Give the application a name.
+2. For personal accounts choose **Personal accounts only**. For work or school, choose a single organization or multiple organizational directories according to your administrator's requirements. Register the app.
+3. In **Authentication**, [add a redirect URI](https://learn.microsoft.com/en-us/entra/identity-platform/how-to-add-redirect-uri) for **Mobile and desktop applications**. Use exactly `obsidian://onedrive-sync-auth`. Enable **Allow public client flows** if using device-code sign-in.
+4. Under **API permissions**, add the delegated Microsoft Graph permissions for your [access mode](#security-and-privacy). Ask an administrator for approval if required.
+5. Copy the **Application (client) ID**. For a single organization, also copy the **Directory (tenant) ID**.
 
-1. Set **Account type** to **Work or school**
-2. Optionally paste the **Application (client) ID** into **Custom client ID** under Authentication
-3. If the registration requires a tenant-specific authority, enter its **Tenant ID**
-4. Choose **App Folder** under **Access mode** for limited access, then connect through the browser
+### Enter the ID in Obsidian
 
-Changing an existing connection from Full Access to App Folder requires reconnecting and selecting the app folder. Existing Full Access grants may still be present on the app registration or consent record; ask your administrator to remove unneeded broader permissions if least-privilege access is required. The app folder is named after the Entra app registration, so a custom registration can use a different folder from the default app.
+- **Personal** — Under **Advanced**, turn on **Use custom client ID** and paste the application ID into **Custom client ID**.
+- **Work or school** — Under **Authentication**, set **Account type** to **Work or school** and paste the application ID into **Custom client ID**. Enter **Tenant ID** if you need to sign in to a specific directory.
 
-## Work and School Account Limitations
+Select **Connect to OneDrive**, sign in and verify your folder. Changing identity settings can clear the connection and sync history.
 
-**Vault placement.** If this is a work machine, the OneDrive desktop client is likely already running and signed in, mirroring your OneDrive for Business drive to disk. The plugin syncs independently through Obsidian's vault API and Microsoft Graph — it never reads that local mirror — so the two do not interfere, **unless the vault itself is placed inside the OneDrive client's synced folder**. In that case two independent syncers would act on the same files. Keep the vault outside the OneDrive client's local sync folder so the plugin is the only writer.
+## Sharing a vault
 
-**Conditional Access can block sign-in.** Browser sign-in uses the authorization code flow with PKCE. Your organization may require a compliant device, an approved application, or administrator consent; follow its policies and contact your administrator if sign-in is blocked. The optional device-code fallback under Advanced may also be prohibited by tenant policy.
-
-**Continuous Access Evaluation (CAE).** Business tenants can revoke a token mid-session in response to a risk signal (e.g. a password reset, or the user being disabled), via a mechanism this plugin does not implement support for. If you see an unexpected "please reconnect" prompt with no obvious cause, CAE is a likely explanation — simply reconnect.
-
-## Advanced Settings
-
-These settings are available under Settings → OneDrive Sync → Advanced unless otherwise noted:
-
-| Setting                            | Description                                                                                                                                              |
-| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Log Level**                      | Controls how much detail is written to the console and vault log file. Set to Debug for troubleshooting.                                                 |
-| **Large Delete Warning Threshold** | Pause and ask before a sync that would delete this many files. Helps catch unintended remote deletions. Set to 0 to disable.                             |
-| **Reset Sync Token**               | Force a full re-read from OneDrive on the next sync. Use if files appear missing or out of date. Upload-biased: local-only files will be re-uploaded.    |
-| **Reconcile from Cloud**           | Treat cloud as authoritative. Deletes local files that no longer exist in OneDrive and downloads anything missing. Planned changes require confirmation. |
-| **Account Type**                   | Under Authentication: personal or work/school. See [Account Types](#account-types) above.                                                                |
-| **Tenant ID**                      | Under Authentication: optional tenant-specific authority for a work/school app registration.                                                             |
-| **Custom Client ID**               | Optional app registration override under Authentication for work/school or Advanced for personal accounts (see above).                                   |
-| **Use device-code sign-in**        | Optional fallback instead of browser sign-in. Some organizations block device-code authentication.                                                       |
-
-## Experimental Settings
-
-These settings may improve performance but are not fully tested. Use at your own risk.
-
-| Setting                          | Default | Description                                                                                                                                                                  |
-| -------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Skip folder existence checks** | ON      | Skip API calls to verify folders exist before uploading. OneDrive auto-creates parent folders on PUT, so this is safe and reduces API calls during large syncs.              |
-| **Max concurrent operations**    | 4       | Maximum number of parallel upload/download operations. Higher values (8-12) may speed up large initial syncs but could hit rate limits. Values above 16 are not recommended. |
-| **Use atomic moves**             | ON      | Use OneDrive's native PATCH API to move/rename files instead of delete + re-upload. More efficient (no re-upload needed) and avoids duplicate files if sync state is lost.   |
-
-### When to adjust experimental settings
-
-**Large vault initial sync (3000+ files):**
-
-- Try increasing **Max concurrent operations** to 8 or 12
-- Keep **Skip folder existence checks** ON (default)
-
-**Rate limit errors (429 responses):**
-
-- Decrease **Max concurrent operations** to 2-3
-- The plugin has built-in retry with backoff, but reducing concurrency helps avoid hitting limits
-
-**Upload failures with "folder not found" errors:**
-
-- Try disabling **Skip folder existence checks** (rare edge case)
-
-**Duplicate files appearing after moves/renames:**
-
-- Ensure **Use atomic moves** is ON (default)
-- If you see duplicates, check logs for "no tracked state for old path" warnings — this indicates the old location couldn't be found in sync state
-
-## Additional sync folders
-
-Obsidian does not index hidden folders (such as `.claude`), so they are not synced by default. Under **Settings → Sync → Additional folders to sync** you can list hidden top-level folders, one per line (for example `.claude`). Every file inside them is synced recursively, subject to `.syncIgnore`.
-
-- **Per device.** The list is stored in this plugin's own settings, which never sync. A device that does not list a folder neither uploads nor downloads it, so its own copy of that folder is left alone.
-- **Hidden folders only.** Entries must start with `.`. Normal folders already sync, and the config folder (`.obsidian`) has its own settings above, so both are rejected.
-- **Conflicts** in these folders follow your conflict strategy, just like notes. When a device adds a folder, its next sync re-checks the whole OneDrive copy once. If another device already synced that folder, differing files become conflicts instead of overwriting either side, and files that exist only on OneDrive are downloaded.
-- **Removing a folder** from the list only stops syncing it on this device. Nothing is deleted locally or on OneDrive, and adding it back later counts as a fresh opt-in.
-- **Keep them small.** Each file is checked on every sync, which is slow on mobile for big folders such as `.git`. Use `.syncIgnore` to skip parts of a folder.
+1. The owner creates a dedicated folder in OneDrive and connects the original vault using **Full Access (Advanced) → Remote folder**. Confirm the first sync has finished.
+2. In OneDrive, share only that folder with trusted people who need **Can edit** access. Their changes and deletions can reach every copy.
+3. Recipients sign in to OneDrive with their own accounts and [add a shortcut to My files](https://support.microsoft.com/en-us/onedrive/add-shortcuts-to-shared-folders-in-onedrive) if available. Organization policies can restrict shortcuts.
+4. Each recipient starts with a fresh local vault, enables OneDrive Sync, chooses **Full Access (Advanced)** and connects their own account. In **Remote folder → Browse...**, open the shared shortcut and confirm the exact vault folder with **Use this folder**. If it isn't listed, check sharing permissions before continuing.
+5. Run **Sync Now** and check the notes before editing. Consider [Create duplicate](HOW_IT_WORKS.md#conflict-resolution) and take turns editing the same note.
 
 ## Excluded folders
 
-Use **Settings → Sync → Excluded folders** to skip folders on this device. Enter one vault-relative folder per line, such as `Attachments/PDFs`. Each entry matches that folder and all its descendants. For example, `Attachments/PDFs` leaves `Attachments/PDFs-old` in scope. Exclusions take precedence over **Additional folders to sync** and apply to regular sync and both reconcile directions.
+Under **Settings → OneDrive Sync → Sync Configuration → Excluded folders**, enter one vault-relative folder per line. For example, `Attachments/PDFs` skips that folder and its contents on this device while leaving `Attachments/PDFs-old` in scope.
 
-The list is stored on this device. To keep PDFs off your phone, set the exclusion on the phone and leave the folder in scope on your other devices. Starting with the next sync, the plugin stops tracking excluded files. Existing copies stay on this device and in OneDrive. When you remove an exclusion, the next regular sync checks the folder again, downloads missing files, and checks existing copies for conflicts.
+Exclusions take precedence over additional folders and apply in both directions, including recovery. Existing copies stay in place. Removing an exclusion brings that folder back into scope on the next regular sync. The plugin skips whole-folder moves and deletes that would affect an excluded subfolder.
 
-Sync skips whole-folder moves and deletes when they would affect an excluded subfolder.
+### Built-in exclusions
+
+- The plugin skips its own folder (`.obsidian/plugins/onedrive-sync/` by default), workspace files such as `workspace.json` and `workspace-mobile.json`, and local logs under `_OneDriveSyncLogs/`.
+- It also skips temporary and system files matching `~$*`, `*.tmp`, `.~lock.*#`, `.DS_Store`, `Thumbs.db` and `desktop.ini`.
+- The rest of the configuration folder stays local unless you [enable specific files](CONFIGURATION.md#what-to-sync).
+
+## Additional sync folders
+
+To include a hidden folder, enter a path such as `.notes` under **Sync Configuration → Additional folders to sync**. Use one path per line, starting with a hidden top-level folder. The configuration folder has its own switches. Review hidden files for sensitive data before including them.
+
+Set this separately on each device. Files are checked recursively on each sync, so keep these folders small. Adding a folder brings existing remote files into scope. Removing it stops sync for that folder on this device and leaves existing files in place.
+
+## `.syncIgnore` file
+
+For finer control, create a file named `.syncIgnore` at the vault root. Use one case-sensitive exclusion per line. Lines beginning with `#` are comments. Negation with `!` is unsupported.
+
+```text
+# Skip private folders at any depth
+private/
+
+# Skip backup files
+*.bak
+
+# Skip this specific folder
+attachments/videos/
+```
+
+- A bare name like `private` matches files and folders at any depth. A trailing slash matches folders only.
+- A leading slash or a slash between path components anchors the pattern at the vault root. Use `/private/` for just the top-level folder. Backslashes count as path separators.
+- Within one path component, `*` matches zero or more characters, `?` matches one and `[ab]` matches either letter. For example, `draft?.md` matches `draft1.md`.
+- Use `**` across folder levels, as in `attachments/**/scratch.md`.
+
+## Large deletions
+
+During normal sync, the [large delete warning threshold](CONFIGURATION.md#advanced) controls when the plugin asks about a batch of deletions. Review which files would be removed locally and which would be removed from OneDrive. If the changes are unexpected, choose **Cancel sync** or **Disable plugin** and check both copies. The next sync can propose the deletions again.
+
+## Recovery
+
+Use [normal setup](../README.md) to add a device. Before recovery, stop editing on all devices, back up both copies outside synced folders and check your account, selected folder and exclusions.
+
+**Reset sync token** clears sync history. The next regular sync reads OneDrive again and can upload local-only files or replace local files with OneDrive copies. **Force full sync (rebuild sync state)** requests that sync immediately. Neither action is a download-only refresh.
+
+Use the following actions only when you know which copy is correct. Both affect files within the sync rules and can discard changes.
+
+- **Reconcile from cloud** downloads missing or differing files from OneDrive and **deletes local-only files**.
+- **Force upload local to cloud** uploads missing or differing files from the vault and **deletes OneDrive-only files** in the selected location.
+
+Both actions ask for confirmation when changes are planned, even below the large delete threshold. Review the counts and sample paths for additions, replacements and deletions before choosing **Apply changes**. Choose **Cancel** if anything looks wrong. Empty folders may remain.
+
+## Related tools
+
+[Carapace Obsidian](https://github.com/JeffSteinbok/carapace-obsidian) provides additional tools for working with local vaults.
