@@ -1,11 +1,9 @@
-// A small Obsidian view double for both the imperative and declarative settings routes.
+// A small Obsidian view double for rendering settings definitions.
 export class ElementStub extends EventTarget {
 	children: ElementStub[] = [];
 	text = '';
 	open = false;
 	click?: () => Promise<void>;
-	value?: boolean;
-	change?: (value: boolean) => Promise<void>;
 
 	constructor(
 		readonly tag = 'div',
@@ -93,40 +91,12 @@ export class SettingStub {
 		});
 		return this;
 	}
-	addToggle(render: (toggle: unknown) => void) {
-		const element = this.controlEl.createEl('toggle');
-		render({
-			setValue(value: boolean) {
-				element.value = value;
-				return this;
-			},
-			setDisabled() {
-				return this;
-			},
-			onChange(callback: ElementStub['change']) {
-				element.change = callback;
-				return this;
-			},
-		});
-		return this;
-	}
 	// Unrelated inputs need no interaction in these rendering tests.
-	setHeading() {
+	addDropdown() {
 		return this;
 	}
-	addDropdown = this.setHeading;
-	addText = this.setHeading;
-	addTextArea = this.setHeading;
-	addSlider = this.setHeading;
-	addExtraButton = this.setHeading;
-}
-
-export class SettingGroupStub {
-	private list: ElementStub;
-	constructor(parent: ElementStub) {
-		this.list = parent.createEl('group');
-	}
-	addSetting(render: (setting: SettingStub) => void) {
-		render(new SettingStub(this.list));
-	}
+	addText = this.addDropdown;
+	addTextArea = this.addDropdown;
+	addSlider = this.addDropdown;
+	addExtraButton = this.addDropdown;
 }

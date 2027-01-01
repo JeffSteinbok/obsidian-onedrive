@@ -9,9 +9,8 @@ import {
 	Plugin,
 	PluginSettingTab,
 	requireApiVersion,
-	Setting,
-	SettingGroup,
 	Notice,
+	type Setting,
 	type PluginManifest,
 	type TextComponent,
 	type SettingDefinitionItem,
@@ -146,10 +145,6 @@ export class OneDriveSettingTab extends PluginSettingTab {
 	}
 
 	override getSettingDefinitions(): SettingDefinitionItem[] {
-		if (!this.supportsDeclarativeSettings()) {
-			return [];
-		}
-
 		return [
 			{
 				name: this.plugin.manifest.name,
@@ -480,7 +475,7 @@ export class OneDriveSettingTab extends PluginSettingTab {
 			},
 			{
 				type: 'group',
-				id: 'experimental',
+				...(requireApiVersion('1.14.0') ? { id: 'experimental' } : {}),
 				items: [
 					{
 						name: t('settings.experimental.heading'),
@@ -493,9 +488,7 @@ export class OneDriveSettingTab extends PluginSettingTab {
 						render: (setting) => {
 							setting.nameEl.empty();
 							setting.descEl.empty();
-							const details = this.experimentalDisclosure(setting.nameEl, () =>
-								this.refreshDomState()
-							);
+							const details = this.experimentalDisclosure(setting.nameEl);
 							details.createDiv({
 								cls: 'setting-item-description',
 								text: t('settings.experimental.description'),
@@ -575,7 +568,7 @@ export class OneDriveSettingTab extends PluginSettingTab {
 			case 'syncOnFileChange':
 				this.plugin.settings.syncOnFileChange = Boolean(value);
 				await this.plugin.saveSettings();
-				this.refreshSettingsUi();
+				this.update();
 				return;
 			case 'fileChangeSyncDelay': {
 				const parsed = Number.parseInt(String(value), 10);
@@ -610,7 +603,7 @@ export class OneDriveSettingTab extends PluginSettingTab {
 				return;
 			case 'pluginManifests':
 				await this.plugin.onPluginManifestSyncChanged(Boolean(value));
-				this.refreshSettingsUi();
+				this.update();
 				return;
 			case 'pluginData':
 				await this.plugin.onPluginDataSyncChanged(Boolean(value));
@@ -630,7 +623,7 @@ export class OneDriveSettingTab extends PluginSettingTab {
 			case 'useCustomClientId':
 				this.plugin.settings.useCustomClientId = Boolean(value);
 				await this.plugin.saveSettings();
-				this.refreshSettingsUi();
+				this.update();
 				return;
 			case 'useDeviceCodeFallback':
 				this.plugin.settings.useDeviceCodeFallback = Boolean(value);
@@ -648,30 +641,6 @@ export class OneDriveSettingTab extends PluginSettingTab {
 			default:
 				throw new Error(`Unknown settings control: ${key}`);
 		}
-	}
-
-	// display() is the imperative rendering entry point, called by Obsidian
-	// when the settings tab is opened on versions before 1.13.
-	display(): void {
-		// If the display name hasn't been loaded yet (it's fetched in the
-		// background after startup via loadConnectedUser()), kick it off and
-		// re-render once it arrives so the user sees their account.
-		this.requestConnectedUser();
-		this.renderSettings();
-	}
-
-	private renderSettings(): void {
-		const { containerEl } = this;
-		containerEl.empty();
-
-		// Sections in logical order
-		new SettingGroup(containerEl).addSetting((setting) => this.renderAbout(setting));
-		this.displayAuthSection(containerEl);
-		this.displaySyncFolderSection(containerEl);
-		this.displaySyncSection(containerEl);
-		this.displayAdvancedSection(containerEl);
-		this.displayExperimentalSection(containerEl);
-		new SettingGroup(containerEl).addSetting((setting) => this.renderSupport(setting));
 	}
 
 	private renderAbout(setting: Setting): void {
@@ -738,10 +707,6 @@ export class OneDriveSettingTab extends PluginSettingTab {
 		new Notice(t('settings.support.copied'));
 	}
 
-	private supportsDeclarativeSettings(): boolean {
-		return requireApiVersion('1.13.0');
-	}
-
 	private fileChangeSyncDelayOptions(): Record<string, string> {
 		return {
 			'3': t('settings.sync.fileChangeSyncDelay.threeSeconds'),
@@ -763,7 +728,7 @@ export class OneDriveSettingTab extends PluginSettingTab {
 		}
 		void this.plugin.loadConnectedUser().then((updated: boolean) => {
 			if (updated) {
-				this.refreshSettingsUi();
+				this.update();
 			}
 		});
 	}
@@ -781,15 +746,6 @@ export class OneDriveSettingTab extends PluginSettingTab {
 			});
 		}
 		return t('settings.auth.connectionStatus.connectedAccountUnknown');
-	}
-
-	private refreshSettingsUi(): void {
-		if (this.supportsDeclarativeSettings()) {
-			(this as { update(): void }).update();
-			return;
-		}
-
-		this.renderSettings();
 	}
 
 	private async saveExperimentalSetting<K extends keyof ExperimentalSettings>(
@@ -828,7 +784,7 @@ export class OneDriveSettingTab extends PluginSettingTab {
 						this.plugin.normalizeIdentitySettings();
 						await this.plugin.saveSettings();
 						await this.plugin.invalidateCredentialsForIdentityChange();
-						this.refreshSettingsUi();
+						this.update();
 					})
 			);
 	}
@@ -874,7 +830,7 @@ export class OneDriveSettingTab extends PluginSettingTab {
 			if (currentValue === committedValue) return;
 			committedValue = currentValue;
 			await this.plugin.invalidateCredentialsForIdentityChange();
-			this.refreshSettingsUi();
+			this.update();
 		};
 
 		text.inputEl.addEventListener('blur', () => void commit());
@@ -905,26 +861,22 @@ export class OneDriveSettingTab extends PluginSettingTab {
 					.onChange(async (value) => {
 						await this.plugin.onAccessModeChanged(value as OneDriveAccessMode);
 						dropdown.setValue(this.plugin.settings.accessMode);
-						this.refreshSettingsUi();
+						this.update();
 					});
 			});
 	}
 
-	private renderConnectionStatusSetting(
-		setting: Setting,
-		refresh = () => this.refreshSettingsUi(),
-		requestConnectedUser = true
-	): void {
+	private renderConnectionStatusSetting(setting: Setting): void {
 		setting.setName(t('settings.auth.connectionStatus.name'));
 
-		if (requestConnectedUser) this.requestConnectedUser();
+		this.requestConnectedUser();
 		setting.setDesc(this.connectionStatusDesc());
 
 		if (this.plugin.isConnected()) {
 			setting.addButton((button) =>
 				button.setButtonText(t('settings.auth.connectionStatus.disconnect')).onClick(async () => {
 					await this.plugin.disconnect();
-					refresh();
+					this.update();
 				})
 			);
 			return;
@@ -937,7 +889,7 @@ export class OneDriveSettingTab extends PluginSettingTab {
 				.onClick(async () => {
 					try {
 						await this.plugin.authenticate();
-						refresh();
+						this.update();
 					} catch (error) {
 						new Notice(
 							t('settings.auth.connectionStatus.connectFailed', {
@@ -952,10 +904,7 @@ export class OneDriveSettingTab extends PluginSettingTab {
 		);
 	}
 
-	private renderRemoteFolderSetting(
-		setting: Setting,
-		refresh = () => this.refreshSettingsUi()
-	): void {
+	private renderRemoteFolderSetting(setting: Setting): void {
 		const isConnected = this.plugin.isConnected();
 		if (!isConnected) {
 			setting
@@ -981,7 +930,7 @@ export class OneDriveSettingTab extends PluginSettingTab {
 							this.plugin.listFoldersForPicker(path, sharedDriveId, sharedItemId, relPath),
 						(selection: FolderSelection) => {
 							void this.plugin.onRemoteFolderChanged(selection).then(() => {
-								refresh();
+								this.update();
 							});
 						},
 						undefined,
@@ -992,10 +941,7 @@ export class OneDriveSettingTab extends PluginSettingTab {
 			);
 	}
 
-	private renderVaultSubfolderSetting(
-		setting: Setting,
-		refresh = () => this.refreshSettingsUi()
-	): void {
+	private renderVaultSubfolderSetting(setting: Setting): void {
 		const currentSubpath =
 			this.plugin.settings.appFolderSubpath || t('settings.syncFolder.appFolderRoot');
 
@@ -1010,7 +956,7 @@ export class OneDriveSettingTab extends PluginSettingTab {
 						(selection: FolderSelection) => {
 							const subpath = selection.path.replace(/^\/+|\/+$/g, '');
 							void this.plugin.onAppFolderSubpathChanged(subpath).then(() => {
-								refresh();
+								this.update();
 							});
 						},
 						this.plugin.settings.appFolderSubpath,
@@ -1028,16 +974,13 @@ export class OneDriveSettingTab extends PluginSettingTab {
 					.setTooltip(t('settings.syncFolder.useAppFolderRoot'))
 					.onClick(() => {
 						void this.plugin.onAppFolderSubpathChanged('').then(() => {
-							refresh();
+							this.update();
 						});
 					})
 			);
 	}
 
-	private renderSyncIntervalSetting(
-		setting: Setting,
-		refresh = () => this.refreshSettingsUi()
-	): void {
+	private renderSyncIntervalSetting(setting: Setting): void {
 		const intervalDesc = (minutes: number): string => {
 			const current =
 				minutes > 0
@@ -1066,7 +1009,7 @@ export class OneDriveSettingTab extends PluginSettingTab {
 					.onClick(async () => {
 						this.plugin.settings.syncInterval = DEFAULT_SETTINGS.syncInterval;
 						await this.plugin.saveSettings();
-						refresh();
+						this.update();
 					})
 			);
 	}
@@ -1202,214 +1145,6 @@ export class OneDriveSettingTab extends PluginSettingTab {
 			);
 	}
 
-	/**
-	 * Display authentication section
-	 */
-	private displayAuthSection(containerEl: HTMLElement): void {
-		new Setting(containerEl).setName(t('settings.auth.heading')).setHeading();
-
-		// Account type
-		this.renderAccountTypeSetting(new Setting(containerEl));
-
-		if (this.plugin.settings.accountType !== 'personal') {
-			this.renderCustomClientIdSetting(new Setting(containerEl));
-			if (this.plugin.settings.customClientId || this.plugin.settings.accountType === 'tenant') {
-				this.renderTenantIdSetting(new Setting(containerEl));
-			}
-		}
-
-		// Access mode
-		this.renderAccessModeSetting(new Setting(containerEl));
-
-		this.renderConnectionStatusSetting(
-			new Setting(containerEl),
-			() => this.renderSettings(),
-			false
-		);
-	}
-
-	/**
-	 * Display sync folder section (for full access mode and app folder mode)
-	 */
-	private displaySyncFolderSection(containerEl: HTMLElement): void {
-		const isConnected = this.plugin.isConnected();
-		const accessMode = this.plugin.settings.accessMode;
-
-		if (accessMode === OneDriveAccessMode.FULL_ACCESS) {
-			new Setting(containerEl).setName(t('settings.syncFolder.heading')).setHeading();
-
-			this.renderRemoteFolderSetting(new Setting(containerEl), () => this.renderSettings());
-		} else if (accessMode === OneDriveAccessMode.APP_FOLDER && isConnected) {
-			// App Folder mode: optional subfolder for multi-vault isolation
-			new Setting(containerEl).setName(t('settings.syncFolder.heading')).setHeading();
-
-			this.renderVaultSubfolderSetting(new Setting(containerEl), () => this.renderSettings());
-		}
-
-		if (isConnected) {
-			this.renderSyncStatusSetting(new Setting(containerEl));
-		}
-	}
-
-	/**
-	 * Display sync configuration section
-	 */
-	private displaySyncSection(containerEl: HTMLElement): void {
-		new Setting(containerEl).setName(t('settings.sync.heading')).setHeading();
-
-		const { configDir } = this.app.vault;
-
-		this.renderSyncIntervalSetting(new Setting(containerEl), () => this.renderSettings());
-
-		// Sync on file change toggle
-		new Setting(containerEl)
-			.setName(t('settings.sync.syncOnFileChange.name'))
-			.setDesc(t('settings.sync.syncOnFileChange.desc'))
-			.addToggle((toggle) =>
-				toggle.setValue(this.plugin.settings.syncOnFileChange ?? true).onChange(async (value) => {
-					this.plugin.settings.syncOnFileChange = value;
-					await this.plugin.saveSettings();
-					this.renderSettings();
-				})
-			);
-
-		// Delay before a file change triggers sync
-		if (this.plugin.settings.syncOnFileChange ?? true) {
-			new Setting(containerEl)
-				.setName(t('settings.sync.fileChangeSyncDelay.name'))
-				.setDesc(t('settings.sync.fileChangeSyncDelay.desc'))
-				.addDropdown((dropdown) =>
-					dropdown
-						.addOptions(this.fileChangeSyncDelayOptions())
-						.setValue(String(this.plugin.settings.fileChangeSyncDelay))
-						.onChange(async (value) => {
-							this.plugin.settings.fileChangeSyncDelay = parseInt(value);
-							await this.plugin.saveSettings();
-						})
-				);
-		}
-
-		// Startup sync delay
-		new Setting(containerEl)
-			.setName(t('settings.sync.startupDelay.name'))
-			.setDesc(t('settings.sync.startupDelay.desc'))
-			.addDropdown((dropdown) =>
-				dropdown
-					.addOption('0', t('settings.sync.startupDelay.disabled'))
-					.addOption('1', t('settings.sync.startupDelay.oneSecond'))
-					.addOption('10', t('settings.sync.startupDelay.tenSeconds'))
-					.addOption('30', t('settings.sync.startupDelay.thirtySeconds'))
-					.setValue(String(this.plugin.settings.startupSyncDelay))
-					.onChange(async (value) => {
-						this.plugin.settings.startupSyncDelay = parseInt(value);
-						await this.plugin.saveSettings();
-					})
-			);
-
-		// Conflict resolution strategy
-		new Setting(containerEl)
-			.setName(t('settings.sync.conflictResolution.name'))
-			.setDesc(t('settings.sync.conflictResolution.desc'))
-			.addDropdown((dropdown) =>
-				dropdown
-					.addOption(
-						ConflictResolutionStrategy.LAST_WRITE_WINS,
-						t('settings.sync.conflictResolution.lastWriteWins')
-					)
-					.addOption(
-						ConflictResolutionStrategy.CREATE_DUPLICATE,
-						t('settings.sync.conflictResolution.createDuplicate')
-					)
-					.addOption(
-						ConflictResolutionStrategy.MANUAL,
-						t('settings.sync.conflictResolution.manual')
-					)
-					.setValue(this.plugin.settings.conflictResolution)
-					.onChange(async (value) => {
-						this.plugin.settings.conflictResolution = value as ConflictResolutionStrategy;
-						await this.plugin.saveSettings();
-					})
-			);
-
-		// Notification verbosity
-		new Setting(containerEl)
-			.setName(t('settings.sync.notificationLevel.name'))
-			.setDesc(t('settings.sync.notificationLevel.desc'))
-			.addDropdown((dropdown) =>
-				dropdown
-					.addOption('all', t('settings.sync.notificationLevel.all'))
-					.addOption('errors', t('settings.sync.notificationLevel.errors'))
-					.addOption('off', t('settings.sync.notificationLevel.off'))
-					.setValue(this.plugin.settings.notificationLevel ?? 'all')
-					.onChange(async (value) => {
-						this.plugin.settings.notificationLevel = value as PluginSettings['notificationLevel'];
-						await this.plugin.saveSettings();
-					})
-			);
-
-		new Setting(containerEl)
-			.setName(t('settings.sync.appSettings.name'))
-			.setDesc(t('settings.sync.appSettings.desc', { configDir }))
-			.addToggle((toggle) =>
-				toggle.setValue(this.plugin.settings.syncAppSettings).onChange(async (value) => {
-					await this.plugin.onAppSettingsSyncChanged(value);
-				})
-			);
-
-		new Setting(containerEl)
-			.setName(t('settings.sync.plugins.name'))
-			.setDesc(t('settings.sync.plugins.desc', { configDir }))
-			.addToggle((toggle) =>
-				toggle.setValue(this.plugin.settings.syncPluginManifests).onChange(async (value) => {
-					await this.plugin.onPluginManifestSyncChanged(value);
-					this.renderSettings();
-				})
-			);
-
-		new Setting(containerEl)
-			.setName(t('settings.sync.pluginData.name'))
-			.setDesc(t('settings.sync.pluginData.desc', { configDir }))
-			.addToggle((toggle) =>
-				toggle
-					.setValue(this.plugin.settings.syncPluginData)
-					.setDisabled(!this.plugin.settings.syncPluginManifests)
-					.onChange(async (value) => {
-						await this.plugin.onPluginDataSyncChanged(value);
-					})
-			);
-
-		new Setting(containerEl)
-			.setName(t('settings.sync.cssSnippets.name'))
-			.setDesc(t('settings.sync.cssSnippets.desc', { configDir }))
-			.addToggle((toggle) =>
-				toggle.setValue(this.plugin.settings.syncCssSnippets).onChange(async (value) => {
-					await this.plugin.onCssSnippetSyncChanged(value);
-				})
-			);
-
-		new Setting(containerEl)
-			.setName(t('settings.sync.bookmarks.name'))
-			.setDesc(t('settings.sync.bookmarks.desc', { configDir }))
-			.addToggle((toggle) =>
-				toggle.setValue(this.plugin.settings.syncBookmarks).onChange(async (value) => {
-					await this.plugin.onBookmarkSyncChanged(value);
-				})
-			);
-
-		this.renderFolderListSetting(
-			new Setting(containerEl)
-				.setName(t('settings.sync.additionalFolders.name'))
-				.setDesc(t('settings.sync.additionalFolders.desc')),
-			'additionalFolders'
-		);
-		this.renderFolderListSetting(
-			new Setting(containerEl)
-				.setName(t('settings.sync.excludedFolders.name'))
-				.setDesc(t('settings.sync.excludedFolders.desc')),
-			'excludedFolders'
-		);
-	}
-
 	/** Saves the folder list if the textarea holds unsaved edits. */
 	private readonly commitFolderLists: Partial<
 		Record<'additionalFolders' | 'excludedFolders', () => Promise<void>>
@@ -1459,96 +1194,6 @@ export class OneDriveSettingTab extends PluginSettingTab {
 		});
 	}
 
-	/**
-	 * Display advanced section
-	 */
-	private displayAdvancedSection(containerEl: HTMLElement): void {
-		new Setting(containerEl).setName(t('settings.advanced.heading')).setHeading();
-
-		// Log level
-		new Setting(containerEl)
-			.setName(t('settings.advanced.logLevel.name'))
-			.setDesc(t('settings.advanced.logLevel.desc'))
-			.addDropdown((dropdown) =>
-				dropdown
-					.addOption('off', t('settings.advanced.logLevel.off'))
-					.addOption('error', t('settings.advanced.logLevel.error'))
-					.addOption('warn', t('settings.advanced.logLevel.warn'))
-					.addOption('info', t('settings.advanced.logLevel.info'))
-					.addOption('debug', t('settings.advanced.logLevel.debug'))
-					.setValue(this.plugin.settings.logLevel)
-					.onChange(async (value) => {
-						this.plugin.settings.logLevel = value as PluginSettings['logLevel'];
-						await this.plugin.saveSettings();
-					})
-			);
-
-		this.renderLargeDeleteThresholdSetting(new Setting(containerEl));
-
-		// Show remote path as read-only text in App Folder mode
-		if (this.plugin.settings.accessMode === OneDriveAccessMode.APP_FOLDER) {
-			new Setting(containerEl)
-				.setName(t('settings.advanced.remotePath.name'))
-				.setDesc(t('settings.advanced.remotePath.desc'));
-		}
-
-		this.renderResetSyncTokenSetting(new Setting(containerEl));
-		this.renderReconcileFromCloudSetting(new Setting(containerEl));
-		this.renderReconcileToCloudSetting(new Setting(containerEl));
-
-		new Setting(containerEl)
-			.setName(t('settings.advanced.deviceCodeFallback.name'))
-			.setDesc(t('settings.advanced.deviceCodeFallback.desc'))
-			.addToggle((toggle) =>
-				toggle.setValue(this.plugin.settings.useDeviceCodeFallback).onChange(async (value) => {
-					this.plugin.settings.useDeviceCodeFallback = value;
-					await this.plugin.saveSettings();
-				})
-			);
-
-		// Skip folder existence checks
-		new Setting(containerEl)
-			.setName(t('settings.experimental.skipFolderChecks.name'))
-			.setDesc(t('settings.experimental.skipFolderChecks.desc'))
-			.addToggle((toggle) =>
-				toggle
-					.setValue(this.plugin.getExperimentalSetting('skipFolderChecks'))
-					.onChange(async (value) => {
-						await this.saveExperimentalSetting('skipFolderChecks', value);
-					})
-			);
-
-		// Use atomic moves
-		new Setting(containerEl)
-			.setName(t('settings.experimental.useAtomicMoves.name'))
-			.setDesc(t('settings.experimental.useAtomicMoves.desc'))
-			.addToggle((toggle) =>
-				toggle
-					.setValue(this.plugin.getExperimentalSetting('useAtomicMoves'))
-					.onChange(async (value) => {
-						await this.saveExperimentalSetting('useAtomicMoves', value);
-					})
-			);
-
-		// Personal accounts keep the optional override under Advanced.
-		if (this.plugin.settings.accountType === 'personal') {
-			new Setting(containerEl)
-				.setName(t('settings.advanced.customClientId.toggleName'))
-				.setDesc(clientIdHelp(t('settings.advanced.customClientId.toggleDesc')))
-				.addToggle((toggle) =>
-					toggle.setValue(this.plugin.settings.useCustomClientId).onChange(async (value) => {
-						this.plugin.settings.useCustomClientId = value;
-						await this.plugin.saveSettings();
-						this.renderSettings();
-					})
-				);
-
-			if (this.plugin.settings.useCustomClientId) {
-				this.renderCustomClientIdSetting(new Setting(containerEl));
-			}
-		}
-	}
-
 	private getSyncStatusText(status: SyncStatus): string {
 		switch (status) {
 			case SyncStatus.SYNCING:
@@ -1564,39 +1209,15 @@ export class OneDriveSettingTab extends PluginSettingTab {
 		}
 	}
 
-	private experimentalDisclosure(
-		containerEl: HTMLElement,
-		onToggle?: () => void
-	): HTMLDetailsElement {
+	private experimentalDisclosure(containerEl: HTMLElement): HTMLDetailsElement {
 		const detailsEl = containerEl.createEl('details', { cls: 'onedrive-experimental-section' });
 		detailsEl.open = this.experimentalOpen;
 		detailsEl.createEl('summary', { text: t('settings.experimental.heading') });
 		detailsEl.addEventListener('toggle', () => {
 			if (this.experimentalOpen === detailsEl.open) return;
 			this.experimentalOpen = detailsEl.open;
-			onToggle?.();
+			this.refreshDomState();
 		});
 		return detailsEl;
-	}
-
-	private displayExperimentalSection(containerEl: HTMLElement): void {
-		const detailsEl = this.experimentalDisclosure(containerEl);
-
-		// Description as a proper setting item (no name, just desc)
-		new Setting(detailsEl).setDesc(t('settings.experimental.description'));
-
-		this.renderMaxConcurrentOperationsSetting(new Setting(detailsEl));
-
-		// Pull-only mode
-		new Setting(detailsEl)
-			.setName(t('settings.experimental.pullOnlyMode.name'))
-			.setDesc(t('settings.experimental.pullOnlyMode.desc'))
-			.addToggle((toggle) =>
-				toggle
-					.setValue(this.plugin.getExperimentalSetting('pullOnlyMode'))
-					.onChange(async (value) => {
-						await this.saveExperimentalSetting('pullOnlyMode', value);
-					})
-			);
 	}
 }
