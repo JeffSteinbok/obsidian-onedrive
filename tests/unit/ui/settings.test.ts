@@ -1,17 +1,19 @@
+const host = vi.hoisted(() => ({ version: '1.16.0' }));
+
 vi.mock('obsidian', async (importOriginal) => {
-	const { SettingStub, SettingGroupStub } = await import('./settingsView');
 	return {
 		...(await importOriginal<typeof import('obsidian')>()),
-		requireApiVersion: vi.fn(() => true),
-		Setting: SettingStub,
-		SettingGroup: SettingGroupStub,
+		requireApiVersion: (version: string) =>
+			host.version.localeCompare(version, 'en', { numeric: true }) >= 0,
 		Notice: vi.fn(),
-		apiVersion: '1.16.0',
+		get apiVersion() {
+			return host.version;
+		},
 		Platform: { isIosApp: true, isMacOS: true },
 	};
 });
 
-import { Notice, requireApiVersion, type Setting } from 'obsidian';
+import { Notice, type Setting } from 'obsidian';
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { createFragment, ElementStub, SettingStub } from './settingsView';
 import { OneDriveSettingTab } from '../../../src/ui/settings';
@@ -26,7 +28,9 @@ import { t } from '../../../src/i18n';
 
 type Definition = {
 	type?: string;
+	id?: string;
 	heading?: string;
+	searchable?: boolean;
 	aliases?: string[];
 	desc?: string | ElementStub;
 	name?: string;
@@ -70,33 +74,31 @@ const isVisible = (definition: Definition) => definition.visible?.() ?? true;
 
 beforeEach(() => {
 	vi.stubGlobal('createFragment', createFragment);
-	vi.mocked(requireApiVersion).mockReturnValue(true);
+	host.version = '1.16.0';
 });
 
 afterEach(() => vi.unstubAllGlobals());
 
-describe.each(['declarative', 'fallback'])('%s settings cards', (route) => {
+describe.each(['1.13.0', '1.14.0', '1.16.0'])('Obsidian %s settings cards', (version) => {
+	beforeEach(() => {
+		host.version = version;
+	});
+
 	const repo = 'https://github.com/JeffSteinbok/obsidian-onedrive';
 	const render = (settings: Partial<PluginSettings> = {}) => {
-		vi.mocked(requireApiVersion).mockReturnValue(route === 'declarative');
 		const tab = createTab(settings, false);
 		const root = new ElementStub();
 		const refresh = vi.fn();
-		Object.assign(tab, { containerEl: root, refreshDomState: refresh });
+		Object.assign(tab, { refreshDomState: refresh });
 		const definitions = tab.getSettingDefinitions() as Definition[];
-		if (route === 'fallback') {
-			expect(definitions).toEqual([]);
-			tab.display();
-		} else {
-			expect(definitions.length).toBeGreaterThan(0);
-			for (const definition of definitions.filter(isVisible)) {
-				const parent = root.createEl('group');
-				for (const item of (definition.items ?? [definition]).filter(isVisible)) {
-					const row = new SettingStub(parent);
-					if (item.name) row.setName(item.name);
-					if (item.desc) row.setDesc(item.desc);
-					item.render?.(row as unknown as Setting);
-				}
+		expect(definitions.length).toBeGreaterThan(0);
+		for (const definition of definitions.filter(isVisible)) {
+			const parent = root.createEl('group');
+			for (const item of (definition.items ?? [definition]).filter(isVisible)) {
+				const row = new SettingStub(parent);
+				if (item.name) row.setName(item.name);
+				if (item.desc) row.setDesc(item.desc);
+				item.render?.(row as unknown as Setting);
 			}
 		}
 		const about = root.children[0];
@@ -106,7 +108,8 @@ describe.each(['declarative', 'fallback'])('%s settings cards', (route) => {
 	};
 
 	it('puts the manifest first and the standalone Support actions after Experimental', () => {
-		const { root, about, support } = render();
+		const { root, about, support, definitions } = render();
+		expect(definitions[0].searchable).toBe(false);
 		expect(about.all('name').map((el) => el.text)).toEqual(['Preview plugin']);
 		expect(about.all('desc')[0].text).toBe('Version 3.2.1-beta.4');
 		expect(about.all('desc')[0].children.map((el) => el.text)).toEqual([
@@ -116,6 +119,7 @@ describe.each(['declarative', 'fallback'])('%s settings cards', (route) => {
 		]);
 		expect(about.all('a')[0].options.href).toBe(repo);
 		expect(about.all('a')[0].all('path')).toHaveLength(1);
+		expect(about.all('svg')[0].options.attr?.['aria-hidden']).toBe('true');
 		expect(root.children[root.children.length - 2].all('summary')).toHaveLength(1);
 		expect(support.all('name').map((el) => el.text)).toEqual(['Support']);
 		expect(support.all('desc')[0].text).toBe('Find help, report a problem, or copy diagnostics.');
@@ -137,31 +141,23 @@ describe.each(['declarative', 'fallback'])('%s settings cards', (route) => {
 		expect(summary.text).toBe('Experimental');
 		expect(summary.children).toEqual([]);
 		expect(details.open).toBe(false);
-		const experimental = definitions[definitions.length - 2]?.items;
+		const group = definitions[definitions.length - 2];
+		const experimental = group.items;
 		const controls = experimental?.slice(1);
 		const experimentalNames = [
 			t('settings.experimental.maxConcurrentOperations.name'),
 			t('settings.experimental.pullOnlyMode.name'),
 		];
-		if (route === 'declarative') {
-			expect(experimental?.[0].aliases).toEqual(experimentalNames);
-			expect(controls?.map((item) => item.name)).toEqual(experimentalNames);
-			expect(controls?.filter(isVisible)).toHaveLength(0);
-		} else {
-			expect(
-				details
-					.all('name')
-					.map((el) => el.text)
-					.filter(Boolean)
-			).toEqual(experimentalNames);
-		}
+		if (version === '1.13.0') expect(group).not.toHaveProperty('id');
+		else expect(group.id).toBe('experimental');
+		expect(experimental?.[0].aliases).toEqual(experimentalNames);
+		expect(controls?.map((item) => item.name)).toEqual(experimentalNames);
+		expect(controls?.filter(isVisible)).toHaveLength(0);
 		for (const open of [true, false]) {
 			details.open = open;
 			details.dispatchEvent(new Event('toggle'));
-			if (route === 'declarative') {
-				expect(refresh).toHaveBeenCalled();
-				expect(controls?.filter(isVisible)).toHaveLength(open ? 2 : 0);
-			}
+			expect(refresh).toHaveBeenCalledTimes(open ? 1 : 2);
+			expect(controls?.filter(isVisible)).toHaveLength(open ? 2 : 0);
 		}
 	});
 
@@ -170,27 +166,17 @@ describe.each(['declarative', 'fallback'])('%s settings cards', (route) => {
 		async (key) => {
 			const name = t(`settings.experimental.${key}.name`);
 			const control = (settings: Partial<PluginSettings>) => {
-				const { tab, definitions, root } = render(settings);
-				if (route === 'declarative') {
-					const advanced = findGroup(definitions, t('settings.advanced.heading'));
-					const item = advanced.items!.find((row) => row.name === name)!;
-					const controlKey = item.control!.key;
-					expect(controlKey).toBe(`experimental.${key}`);
-					expect(isVisible(item)).toBe(true);
-					return {
-						tab,
-						value: tab.getControlValue(controlKey),
-						change: (value: boolean) => tab.setControlValue(controlKey, value),
-					};
-				}
-				const advancedIndex = root.children.findIndex(
-					(row) => row.all('name')[0]?.text === t('settings.advanced.heading')
-				);
-				expect(advancedIndex).toBeGreaterThan(0);
-				const rows = root.children.slice(advancedIndex + 1, -2);
-				const row = rows.find((row) => row.all('name')[0]?.text === name)!;
-				const toggle = row.all('toggle')[0];
-				return { tab, value: toggle.value, change: toggle.change! };
+				const { tab, definitions } = render(settings);
+				const advanced = findGroup(definitions, t('settings.advanced.heading'));
+				const item = advanced.items!.find((row) => row.name === name)!;
+				const controlKey = item.control!.key;
+				expect(controlKey).toBe(`experimental.${key}`);
+				expect(isVisible(item)).toBe(true);
+				return {
+					tab,
+					value: tab.getControlValue(controlKey),
+					change: (value: boolean) => tab.setControlValue(controlKey, value),
+				};
 			};
 			expect(control({}).value).toBe(true);
 			const experimental = {
@@ -243,7 +229,7 @@ describe.each(['declarative', 'fallback'])('%s settings cards', (route) => {
 		expect(writeText).not.toHaveBeenCalled();
 		await copy();
 		expect(writeText).toHaveBeenCalledExactlyOnceWith(
-			'Plugin version: 3.2.1-beta.4\nObsidian version: 1.16.0\nPlatform: iOS\nSync state: syncing'
+			`Plugin version: 3.2.1-beta.4\nObsidian version: ${version}\nPlatform: iOS\nSync state: syncing`
 		);
 		expect(Notice).toHaveBeenCalledExactlyOnceWith(t('settings.support.copied'));
 		expect(tab.plugin.saveSettings).not.toHaveBeenCalled();
@@ -257,7 +243,7 @@ describe.each(['declarative', 'fallback'])('%s settings cards', (route) => {
 		Object.assign(tab.plugin, { getSyncStatusInfo: () => ({ status: '/private/path' }) });
 		await copy();
 		expect(writeText).toHaveBeenCalledExactlyOnceWith(
-			'Plugin version: unknown\nObsidian version: 1.16.0\nPlatform: iOS\nSync state: unknown'
+			`Plugin version: unknown\nObsidian version: ${version}\nPlatform: iOS\nSync state: unknown`
 		);
 	});
 
@@ -438,38 +424,79 @@ describe('OneDriveSettingTab connection state (#208)', () => {
 		expect(isVisible(group)).toBe(false);
 	});
 
-	it('shows "account name unavailable" when signed in without user info', () => {
-		const tab = createTab({ connectedUser: undefined }, true);
+	const renderConnection = (tab: OneDriveSettingTab) => {
+		const auth = findGroup(tab.getSettingDefinitions() as Definition[], t('settings.auth.heading'));
+		const status = auth.items!.find(
+			(item) => item.name === t('settings.auth.connectionStatus.name')
+		)!;
+		const row = new SettingStub(new ElementStub());
+		status.render!(row as unknown as Setting);
+		return row;
+	};
 
-		expect((tab as any).connectionStatusDesc()).toBe(
-			t('settings.auth.connectionStatus.connectedAccountUnknown')
+	const user = { id: '1', displayName: 'Test User', userPrincipalName: 'test@test.com' };
+
+	it('looks up the account only when rendered and updates once when the name arrives', async () => {
+		const tab = createTab({ connectedUser: undefined }, true);
+		tab.getSettingDefinitions();
+		expect(tab.plugin.loadConnectedUser).not.toHaveBeenCalled();
+
+		const update = vi.fn();
+		Object.assign(tab, { update });
+		vi.mocked(tab.plugin.loadConnectedUser).mockResolvedValueOnce(true);
+		const row = renderConnection(tab);
+		expect(row.descEl.text).toBe(t('settings.auth.connectionStatus.connectedAccountUnknown'));
+		expect(update).not.toHaveBeenCalled();
+
+		tab.plugin.settings.connectedUser = user;
+		await Promise.resolve();
+		expect(update).toHaveBeenCalledOnce();
+		expect(renderConnection(tab).descEl.text).toBe(
+			t('settings.auth.connectionStatus.connectedAs', {
+				displayName: user.displayName,
+				userPrincipalName: user.userPrincipalName,
+			})
 		);
+		expect(tab.plugin.loadConnectedUser).toHaveBeenCalledOnce();
 	});
 
-	it('shows the account when user info is loaded', () => {
-		const tab = createTab(
-			{ connectedUser: { id: '1', displayName: 'Test User', userPrincipalName: 'test@test.com' } },
-			true
-		);
-
-		expect((tab as any).connectionStatusDesc()).toBe(
-			t('settings.auth.connectionStatus.connectedAs', {
-				displayName: 'Test User',
-				userPrincipalName: 'test@test.com',
-			})
+	it('keeps the connected state without refreshing when the lookup fails', async () => {
+		const tab = createTab({ connectedUser: undefined }, true);
+		const update = vi.fn();
+		Object.assign(tab, { update });
+		const row = renderConnection(tab);
+		await Promise.resolve();
+		expect(tab.plugin.loadConnectedUser).toHaveBeenCalledOnce();
+		expect(update).not.toHaveBeenCalled();
+		expect(row.descEl.text).toBe(t('settings.auth.connectionStatus.connectedAccountUnknown'));
+		expect(row.controlEl.all('button')[0].text).toBe(
+			t('settings.auth.connectionStatus.disconnect')
 		);
 	});
 
 	it('shows "not connected" for a stale cached user with no tokens', () => {
-		const tab = createTab(
-			{ connectedUser: { id: '1', displayName: 'Test User', userPrincipalName: 'test@test.com' } },
-			false
-		);
-
-		expect((tab as any).connectionStatusDesc()).toBe(
+		const tab = createTab({ connectedUser: user }, false);
+		expect(renderConnection(tab).descEl.text).toBe(
 			t('settings.auth.connectionStatus.notConnected')
 		);
+		expect(tab.plugin.loadConnectedUser).not.toHaveBeenCalled();
 	});
+
+	it.each([true, false])(
+		'updates after changing connection state (connected %s)',
+		async (connected) => {
+			const tab = createTab({ connectedUser: connected ? user : undefined }, connected);
+			const update = vi.fn();
+			const change = vi.fn().mockResolvedValue(undefined);
+			Object.assign(tab, { update });
+			Object.assign(tab.plugin, connected ? { disconnect: change } : { authenticate: change });
+			const button = renderConnection(tab).controlEl.all('button')[0];
+			expect(tab.plugin.loadConnectedUser).not.toHaveBeenCalled();
+			await button.click!();
+			expect(change).toHaveBeenCalledOnce();
+			expect(update).toHaveBeenCalledOnce();
+		}
+	);
 });
 
 describe('OneDriveSettingTab automatic sync interval', () => {
