@@ -233,6 +233,21 @@ export const es = {
 		remainingSamples: '... y {{count}} más.',
 	},
 	settings: {
+		about: {
+			version: 'Versión {{version}}',
+			github: 'Ver en GitHub',
+			disclaimer: 'Complemento no oficial. Sin afiliación con Microsoft ni Obsidian.',
+			credit: 'Hecho con ♥ por Jeff Steinbok',
+		},
+		support: {
+			name: 'Soporte',
+			desc: 'Busca ayuda, informa de un problema o copia los datos de diagnóstico.',
+			docs: 'Abrir documentación',
+			bug: 'Informar de un error',
+			copy: 'Copiar diagnóstico',
+			copied: 'Se copiaron los datos de diagnóstico al portapapeles.',
+			copyFailed: 'No se pudieron copiar los datos de diagnóstico al portapapeles.',
+		},
 		auth: {
 			heading: 'Autenticación',
 			accountType: {
@@ -421,14 +436,11 @@ export const es = {
 			},
 			customClientId: {
 				toggleName: 'Usar ID de cliente personalizado',
-				toggleDesc:
-					'Usa tu propio registro de aplicación Azure AD. Consulta el README para instrucciones de configuración.',
+				toggleDesc: 'Usa tu propio registro de aplicación de Azure AD.',
 				name: 'ID de cliente personalizado',
 				desc: 'Opcional: ID de aplicación (cliente) de Azure AD. Déjalo vacío para usar el predeterminado.',
-				helpPrefix: 'Consulta ',
 				requiredNote: ' Requerido para cuentas de trabajo o escuela.',
 				helpLink: 'Guía de configuración de ID de cliente personalizado',
-				helpSuffix: ' en el README.',
 			},
 		},
 		experimental: {
