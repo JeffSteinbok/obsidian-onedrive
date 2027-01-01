@@ -46,8 +46,13 @@ To check both directions, create a small test note on your phone, sync there, th
 
 ## More help
 
-- [Configuration and commands](docs/CONFIGURATION.md) · [How sync and conflicts work](docs/HOW_IT_WORKS.md)
-- [Advanced usage](docs/ADVANCED.md) · [Manual installation](docs/ADVANCED.md#manual-installation) · [Sharing](docs/ADVANCED.md#sharing-a-vault)
-- <a name="custom-client-id"></a>[Custom client ID setup](docs/ADVANCED.md#custom-client-id) · [Beta testing with BRAT](docs/BETA.md) · [Development](docs/DEVELOPMENT.md)
+- [Configuration and commands](docs/CONFIGURATION.md)
+- [How sync and conflicts work](docs/HOW_IT_WORKS.md)
+- [Advanced usage](docs/ADVANCED.md)
+- [Manual installation](docs/ADVANCED.md#manual-installation)
+- [Sharing](docs/ADVANCED.md#sharing-a-vault)
+- <a name="custom-client-id"></a>[Custom client ID setup](docs/ADVANCED.md#custom-client-id)
+- [Beta testing with BRAT](docs/BETA.md)
+- [Development](docs/DEVELOPMENT.md)
 
 [Jeff Steinbok](https://github.com/JeffSteinbok) works at Microsoft and built this community plugin independently. It isn't an official Microsoft product.
