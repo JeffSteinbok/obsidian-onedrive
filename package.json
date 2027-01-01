@@ -1,6 +1,6 @@
 {
 	"name": "onedrive-sync",
-	"version": "2.3.2",
+	"version": "2.3.3",
 	"description": "Sync your vault with OneDrive using a personal, work, or school account.",
 	"main": "main.js",
 	"scripts": {
