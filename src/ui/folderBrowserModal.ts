@@ -2,8 +2,8 @@
  * Modal for browsing and selecting OneDrive folders
  */
 
-import { App, Modal, Setting } from 'obsidian';
-import { OneDriveItem } from '../types';
+import { App, Modal, Notice, Setting } from 'obsidian';
+import { OneDriveError, OneDriveItem } from '../types';
 import { RootFolderWarningModal } from './modals';
 import { t } from '../i18n';
 
@@ -28,6 +28,8 @@ export interface FolderBrowserOptions {
 	rootLabel?: string;
 	/** Show a confirmation warning when the drive root is selected (default: false) */
 	warnOnRootSelect?: boolean;
+	/** Allow creating a child in the currently browsed folder. */
+	createFolder?: (parentPath: string, name: string) => Promise<void>;
 }
 
 /**
@@ -41,6 +43,9 @@ export class FolderBrowserModal extends Modal {
 	private loading = false;
 	private rootLabel: string;
 	private warnOnRootSelect: boolean;
+	private createFolder?: FolderBrowserOptions['createFolder'];
+	private creating = false;
+	private isOpen = false;
 
 	// Track the shared folder info if the user navigated into one
 	private sharedDriveId?: string;
@@ -59,6 +64,7 @@ export class FolderBrowserModal extends Modal {
 		this.onSelect = onSelect;
 		this.rootLabel = options?.rootLabel ?? 'OneDrive';
 		this.warnOnRootSelect = options?.warnOnRootSelect ?? false;
+		this.createFolder = options?.createFolder;
 
 		if (initialPath) {
 			this.currentPath = initialPath.split('/').filter((s) => s.length > 0);
@@ -66,6 +72,7 @@ export class FolderBrowserModal extends Modal {
 	}
 
 	onOpen() {
+		this.isOpen = true;
 		const { contentEl } = this;
 		contentEl.empty();
 		contentEl.addClass('onedrive-folder-browser');
@@ -80,7 +87,46 @@ export class FolderBrowserModal extends Modal {
 	}
 
 	onClose() {
+		this.isOpen = false;
 		this.contentEl.empty();
+	}
+
+	private async createSubfolder(rawName: string): Promise<void> {
+		if (!this.createFolder || this.creating || this.loading) return;
+		const name = rawName.trim();
+		if (
+			!name ||
+			name === '.' ||
+			name === '..' ||
+			/[\\/:*?"<>|]/.test(name) ||
+			name.endsWith('.') ||
+			Array.from(name).some((char) => char.charCodeAt(0) < 32)
+		) {
+			new Notice(t('folderBrowser.invalidFolderName'));
+			return;
+		}
+
+		const parentPath = this.currentPathStr;
+		this.creating = true;
+		try {
+			await this.createFolder(parentPath, name);
+		} catch (error) {
+			new Notice(
+				(error instanceof OneDriveError && error.code === 'nameAlreadyExists') ||
+					(error instanceof Error && error.message.includes('nameAlreadyExists'))
+					? t('folderBrowser.folderExists')
+					: t('folderBrowser.createError', {
+							message: error instanceof Error ? error.message : t('folderBrowser.unknownError'),
+						})
+			);
+			return;
+		} finally {
+			this.creating = false;
+		}
+
+		if (this.isOpen && this.currentPathStr === parentPath) {
+			await this.loadFolder();
+		}
 	}
 
 	private get currentPathStr(): string {
@@ -114,6 +160,7 @@ export class FolderBrowserModal extends Modal {
 			cls: 'onedrive-sync-folder-breadcrumb-link',
 		});
 		rootLink.onclick = () => {
+			if (this.loading || this.creating) return;
 			this.currentPath = [];
 			this.sharedDriveId = undefined;
 			this.sharedItemId = undefined;
@@ -128,6 +175,7 @@ export class FolderBrowserModal extends Modal {
 				seg.addClass('onedrive-sync-folder-breadcrumb-link');
 				const depth = i;
 				seg.onclick = () => {
+					if (this.loading || this.creating) return;
 					this.currentPath = this.currentPath.slice(0, depth + 1);
 					if (this.sharedAtDepth !== undefined && depth < this.sharedAtDepth) {
 						this.sharedDriveId = undefined;
@@ -157,6 +205,7 @@ export class FolderBrowserModal extends Modal {
 						.setButtonText(t('folderBrowser.useThisFolder'))
 						.setCta()
 						.onClick(() => {
+							if (this.loading || this.creating) return;
 							const isShared = !!(this.sharedDriveId && this.sharedItemId);
 							const commit = () => {
 								this.onSelect({
@@ -207,6 +256,27 @@ export class FolderBrowserModal extends Modal {
 
 			loadingEl.remove();
 
+			if (this.createFolder) {
+				let name = '';
+				new Setting(body)
+					.setName(t('folderBrowser.newFolder'))
+					.addText((text) =>
+						text.setPlaceholder(t('folderBrowser.folderName')).onChange((value) => {
+							name = value;
+						})
+					)
+					.addButton((button) =>
+						button.setButtonText(t('folderBrowser.createFolder')).onClick(async () => {
+							button.setDisabled(true);
+							try {
+								await this.createSubfolder(name);
+							} finally {
+								button.setDisabled(false);
+							}
+						})
+					);
+			}
+
 			if (folders.length === 0) {
 				body.createDiv({
 					text: t('folderBrowser.noSubfolders'),
@@ -239,6 +309,7 @@ export class FolderBrowserModal extends Modal {
 				meta.textContent = parts.join(' · ');
 
 				row.onclick = () => {
+					if (this.loading || this.creating) return;
 					// If this is a shared/remote item, capture its drive info
 					if (isShared && folder.remoteItem) {
 						this.sharedDriveId = folder.remoteItem.parentReference.driveId;

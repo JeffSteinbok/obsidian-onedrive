@@ -145,6 +145,12 @@ export const ja = {
 		},
 	},
 	folderBrowser: {
+		newFolder: '新しいフォルダー',
+		folderName: 'フォルダー名',
+		createFolder: '作成',
+		invalidFolderName: '有効な単一のフォルダー名を入力してください。',
+		folderExists: '同じ名前のフォルダーが既に存在します。',
+		createError: 'フォルダーを作成できませんでした: {{message}}',
 		title: 'OneDriveフォルダを選択',
 		selectCurrent: '"/{{path}}" を選択',
 		selectRoot: '{{label}} 全体（ルート）を選択',
@@ -166,6 +172,7 @@ export const ja = {
 	},
 	authModal: {
 		title: 'OneDriveに接続',
+		browserInstructions: 'ブラウザでサインインしてからObsidianに戻ってください。',
 		instructions: 'OneDriveアカウントを接続するには、以下の手順に従ってください:',
 		openLinkStep: 'ブラウザでこのリンクを開いてください: {{verificationUri}}',
 		enterCodePrefix: 'このコードを入力してください: ',
@@ -174,6 +181,7 @@ export const ja = {
 		returnStep: 'ここに戻り「認証完了」をクリック',
 		verificationUrl: '確認URL',
 		copyUrl: 'URLをコピー',
+		copyFailed: 'サインインリンクをコピーできませんでした。',
 		copied: 'コピーしました！',
 		userCode: 'ユーザーコード',
 		copyCode: 'コードをコピー',
@@ -225,10 +233,10 @@ export const ja = {
 				name: 'アカウントの種類',
 				desc: '接続するMicrosoftアカウントの種類を選択してください。',
 				personal: '個人 (Microsoftアカウント)',
-				workSchool: '職場または学校 (任意の組織)',
+				workSchool: '職場または学校',
 				tenant: '職場または学校 (特定の組織)',
 				tenantIdName: 'テナントID',
-				tenantIdDesc: 'サインイン先のEntra IDテナント (ディレクトリ) ID。',
+				tenantIdDesc: '任意: 組織固有のアプリのテナント (ディレクトリ) ID。',
 				tenantIdPlaceholder: '例: 11111111-1111-1111-1111-111111111111',
 				appFolderUnavailable:
 					'アプリフォルダーモードは職場または学校アカウントでは利用できません。',
@@ -364,6 +372,10 @@ export const ja = {
 			},
 		},
 		advanced: {
+			deviceCodeFallback: {
+				name: 'デバイスコードでサインイン',
+				desc: 'ブラウザの代わりにデバイスコードを使用します。一部の組織ではブロックされます。',
+			},
 			heading: '詳細設定',
 			logLevel: {
 				name: 'ログレベル',
@@ -402,7 +414,7 @@ export const ja = {
 				toggleName: 'カスタムクライアントIDを使用',
 				toggleDesc: '独自のAzure ADアプリ登録を使用。セットアップ手順はREADMEを参照。',
 				name: 'カスタムクライアントID',
-				desc: 'Azure ADアプリケーション（クライアント）ID',
+				desc: '任意: Azure ADアプリケーション（クライアント）ID。既定値を使用する場合は空欄。',
 				helpPrefix: '',
 				requiredNote: ' 職場または学校アカウントでは必須です。',
 				helpLink: 'カスタムクライアントIDセットアップガイド',

@@ -142,6 +142,12 @@ export const en = {
 		},
 	},
 	folderBrowser: {
+		newFolder: 'New folder',
+		folderName: 'Folder name',
+		createFolder: 'Create',
+		invalidFolderName: 'Enter a valid single folder name.',
+		folderExists: 'A folder with that name already exists.',
+		createError: 'Could not create folder: {{message}}',
 		title: 'Select OneDrive Folder',
 		selectCurrent: 'Select "/{{path}}"',
 		selectRoot: 'Select the entire {{label}} (root)',
@@ -163,6 +169,7 @@ export const en = {
 	},
 	authModal: {
 		title: 'Connect to OneDrive',
+		browserInstructions: 'Open your browser to sign in, then return to Obsidian.',
 		instructions: 'To connect your OneDrive account, follow these steps:',
 		openLinkStep: 'Open this link in your browser: {{verificationUri}}',
 		enterCodePrefix: 'Enter this code: ',
@@ -171,6 +178,7 @@ export const en = {
 		returnStep: 'Return here and click "I\'ve completed authentication"',
 		verificationUrl: 'Verification URL',
 		copyUrl: 'Copy URL',
+		copyFailed: 'Could not copy the sign-in link.',
 		copied: 'Copied!',
 		userCode: 'User Code',
 		copyCode: 'Copy Code',
@@ -235,10 +243,10 @@ export const en = {
 				name: 'Account type',
 				desc: 'Choose which kind of Microsoft account you are connecting with.',
 				personal: 'Personal (Microsoft account)',
-				workSchool: 'Work or school (any organization)',
+				workSchool: 'Work or school',
 				tenant: 'Work or school (specific organization)',
 				tenantIdName: 'Tenant ID',
-				tenantIdDesc: 'The Entra ID tenant (directory) ID to sign in against.',
+				tenantIdDesc: 'Optional: tenant (directory) ID for an organization-specific app.',
 				tenantIdPlaceholder: 'e.g. 11111111-1111-1111-1111-111111111111',
 				appFolderUnavailable: 'App Folder mode is unavailable for work and school accounts.',
 				reconnectRequired: ' Changing this requires reconnecting.',
@@ -373,6 +381,10 @@ export const en = {
 			},
 		},
 		advanced: {
+			deviceCodeFallback: {
+				name: 'Use device-code sign-in',
+				desc: 'Use device-code sign-in instead of browser sign-in. Some organizations block this method.',
+			},
 			heading: 'Advanced',
 			logLevel: {
 				name: 'Log level',
@@ -412,7 +424,7 @@ export const en = {
 				toggleDesc:
 					'Use your own Azure AD app registration. See the README for setup instructions.',
 				name: 'Custom client ID',
-				desc: 'Your Azure AD Application (client) ID',
+				desc: 'Optional: your Azure AD application (client) ID. Leave blank to use the default.',
 				requiredNote: ' Required for work and school accounts.',
 				helpPrefix: 'See ',
 				helpLink: 'Custom Client ID setup guide',

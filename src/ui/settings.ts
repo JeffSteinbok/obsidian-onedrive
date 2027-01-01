@@ -86,6 +86,7 @@ interface OneDrivePlugin extends Plugin {
 		relativePathInShared?: string
 	): Promise<OneDriveItem[]>;
 	listAppFoldersForPicker(path: string): Promise<OneDriveItem[]>;
+	createAppFolderForPicker(path: string, name: string): Promise<void>;
 	onAccessModeChanged(mode: OneDriveAccessMode): Promise<void>;
 	onRemoteFolderChanged(selection: FolderSelection): Promise<void>;
 	onAppFolderSubpathChanged(subpath: string): Promise<void>;
@@ -126,22 +127,23 @@ export class OneDriveSettingTab extends PluginSettingTab {
 						},
 					},
 					{
-						name: t('settings.auth.accountType.tenantIdName'),
-						desc: t('settings.auth.accountType.tenantIdDesc'),
-						visible: () => this.plugin.settings.accountType === 'tenant',
-						render: (setting) => {
-							this.renderTenantIdSetting(setting);
-						},
-					},
-					{
-						// Required for work and school accounts, so it belongs with the
-						// identity settings rather than under Advanced, where an
-						// optional personal-account override lives.
+						// Work accounts can optionally use an organization-specific registration.
 						name: t('settings.advanced.customClientId.name'),
 						desc: t('settings.advanced.customClientId.desc'),
 						visible: () => this.plugin.settings.accountType !== 'personal',
 						render: (setting) => {
 							this.renderCustomClientIdSetting(setting);
+						},
+					},
+					{
+						name: t('settings.auth.accountType.tenantIdName'),
+						desc: t('settings.auth.accountType.tenantIdDesc'),
+						visible: () =>
+							this.plugin.settings.accountType !== 'personal' &&
+							(!!this.plugin.settings.customClientId ||
+								this.plugin.settings.accountType === 'tenant'),
+						render: (setting) => {
+							this.renderTenantIdSetting(setting);
 						},
 					},
 					{
@@ -389,6 +391,14 @@ export class OneDriveSettingTab extends PluginSettingTab {
 						},
 					},
 					{
+						name: t('settings.advanced.deviceCodeFallback.name'),
+						desc: t('settings.advanced.deviceCodeFallback.desc'),
+						control: {
+							type: 'toggle',
+							key: 'useDeviceCodeFallback',
+						},
+					},
+					{
 						name: t('settings.advanced.customClientId.toggleName'),
 						desc: t('settings.advanced.customClientId.toggleDesc'),
 						visible: () => this.plugin.settings.accountType === 'personal',
@@ -477,6 +487,8 @@ export class OneDriveSettingTab extends PluginSettingTab {
 				return this.plugin.settings.logLevel;
 			case 'useCustomClientId':
 				return this.plugin.settings.useCustomClientId;
+			case 'useDeviceCodeFallback':
+				return this.plugin.settings.useDeviceCodeFallback;
 			case 'experimental.skipFolderChecks':
 				return this.plugin.getExperimentalSetting('skipFolderChecks');
 			case 'experimental.maxConcurrentOperations':
@@ -551,6 +563,10 @@ export class OneDriveSettingTab extends PluginSettingTab {
 				this.plugin.settings.useCustomClientId = Boolean(value);
 				await this.plugin.saveSettings();
 				this.refreshSettingsUi();
+				return;
+			case 'useDeviceCodeFallback':
+				this.plugin.settings.useDeviceCodeFallback = Boolean(value);
+				await this.plugin.saveSettings();
 				return;
 			case 'experimental.skipFolderChecks':
 				await this.saveExperimentalSetting('skipFolderChecks', Boolean(value));
@@ -654,10 +670,6 @@ export class OneDriveSettingTab extends PluginSettingTab {
 		await this.plugin.saveSettings();
 	}
 
-	private isAppFolderAllowed(): boolean {
-		return this.plugin.settings.accountType === 'personal';
-	}
-
 	private renderAccountTypeSetting(setting: Setting): void {
 		const isConnected = this.plugin.isConnected();
 		const desc = isConnected
@@ -671,15 +683,15 @@ export class OneDriveSettingTab extends PluginSettingTab {
 				dropdown
 					.addOption('personal', t('settings.auth.accountType.personal'))
 					.addOption('work-school', t('settings.auth.accountType.workSchool'))
-					.addOption('tenant', t('settings.auth.accountType.tenant'))
-					.setValue(this.plugin.settings.accountType)
+					.setValue(this.plugin.settings.accountType === 'personal' ? 'personal' : 'work-school')
 					.onChange(async (value) => {
-						this.plugin.settings.accountType = value as PluginSettings['accountType'];
-						const wasAppFolder = this.plugin.settings.accessMode === OneDriveAccessMode.APP_FOLDER;
+						this.plugin.settings.accountType =
+							value === 'personal'
+								? 'personal'
+								: this.plugin.settings.tenantId
+									? 'tenant'
+									: 'work-school';
 						this.plugin.normalizeIdentitySettings();
-						if (wasAppFolder && this.plugin.settings.accessMode !== OneDriveAccessMode.APP_FOLDER) {
-							new Notice(t('notices.auth.accessModeSwitchedToFullAccess'));
-						}
 						await this.plugin.saveSettings();
 						await this.plugin.invalidateCredentialsForIdentityChange();
 						this.refreshSettingsUi();
@@ -703,6 +715,9 @@ export class OneDriveSettingTab extends PluginSettingTab {
 					.setValue(this.plugin.settings.tenantId || '')
 					.onChange(async (value) => {
 						this.plugin.settings.tenantId = value.trim() || undefined;
+						this.plugin.settings.accountType = this.plugin.settings.tenantId
+							? 'tenant'
+							: 'work-school';
 						await this.plugin.saveSettings();
 					});
 				this.invalidateCredentialsOnCommit(text, () => this.plugin.settings.tenantId);
@@ -736,14 +751,11 @@ export class OneDriveSettingTab extends PluginSettingTab {
 
 	private renderAccessModeSetting(setting: Setting): void {
 		const isConnected = this.plugin.isConnected();
-		const appFolderAllowed = this.isAppFolderAllowed();
 		const modeDesc =
 			this.plugin.settings.accessMode === OneDriveAccessMode.FULL_ACCESS
 				? t('settings.auth.accessMode.fullAccessDesc')
 				: t('settings.auth.accessMode.appFolderDesc');
-		let desc = appFolderAllowed
-			? modeDesc
-			: `${modeDesc} ${t('settings.auth.accountType.appFolderUnavailable')}`;
+		let desc = modeDesc;
 		if (isConnected) {
 			desc += t('settings.auth.accessMode.reconnectRequired');
 		}
@@ -752,13 +764,8 @@ export class OneDriveSettingTab extends PluginSettingTab {
 			.setName(t('settings.auth.accessMode.name'))
 			.setDesc(desc)
 			.addDropdown((dropdown) => {
-				if (appFolderAllowed) {
-					dropdown.addOption(
-						OneDriveAccessMode.APP_FOLDER,
-						t('settings.auth.accessMode.appFolder')
-					);
-				}
 				dropdown
+					.addOption(OneDriveAccessMode.APP_FOLDER, t('settings.auth.accessMode.appFolder'))
 					.addOption(OneDriveAccessMode.FULL_ACCESS, t('settings.auth.accessMode.fullAccess'))
 					.setValue(this.plugin.settings.accessMode)
 					.onChange(async (value) => {
@@ -873,7 +880,10 @@ export class OneDriveSettingTab extends PluginSettingTab {
 							});
 						},
 						this.plugin.settings.appFolderSubpath,
-						{ rootLabel: t('settings.syncFolder.appFolderLabel') }
+						{
+							rootLabel: t('settings.syncFolder.appFolderLabel'),
+							createFolder: (path, name) => this.plugin.createAppFolderForPicker(path, name),
+						}
 					);
 					modal.open();
 				})
@@ -1027,15 +1037,9 @@ export class OneDriveSettingTab extends PluginSettingTab {
 	}
 
 	private renderCustomClientIdSetting(setting: Setting): void {
-		const isRequired = this.plugin.settings.accountType !== 'personal';
-		const desc = isRequired
-			? t('settings.advanced.customClientId.desc') +
-				t('settings.advanced.customClientId.requiredNote')
-			: t('settings.advanced.customClientId.desc');
-
 		setting
 			.setName(t('settings.advanced.customClientId.name'))
-			.setDesc(desc)
+			.setDesc(t('settings.advanced.customClientId.desc'))
 			.addText((text) => {
 				text
 					.setPlaceholder(DEFAULT_ONEDRIVE_CLIENT_ID)
@@ -1078,17 +1082,14 @@ export class OneDriveSettingTab extends PluginSettingTab {
 	private displayAuthSection(containerEl: HTMLElement): void {
 		new Setting(containerEl).setName(t('settings.auth.heading')).setHeading();
 
-		// Account type — before access mode, which it constrains
+		// Account type
 		this.renderAccountTypeSetting(new Setting(containerEl));
 
-		if (this.plugin.settings.accountType === 'tenant') {
-			this.renderTenantIdSetting(new Setting(containerEl));
-		}
-
-		// Client ID — required for work and school accounts, so it sits with the
-		// identity settings instead of under Advanced
 		if (this.plugin.settings.accountType !== 'personal') {
 			this.renderCustomClientIdSetting(new Setting(containerEl));
+			if (this.plugin.settings.customClientId || this.plugin.settings.accountType === 'tenant') {
+				this.renderTenantIdSetting(new Setting(containerEl));
+			}
 		}
 
 		// Access mode
@@ -1369,9 +1370,17 @@ export class OneDriveSettingTab extends PluginSettingTab {
 		this.renderReconcileFromCloudSetting(new Setting(containerEl));
 		this.renderReconcileToCloudSetting(new Setting(containerEl));
 
-		// Personal accounts only: an optional override behind a toggle. Work and
-		// school accounts require a client ID and render it in the Authentication
-		// section instead.
+		new Setting(containerEl)
+			.setName(t('settings.advanced.deviceCodeFallback.name'))
+			.setDesc(t('settings.advanced.deviceCodeFallback.desc'))
+			.addToggle((toggle) =>
+				toggle.setValue(this.plugin.settings.useDeviceCodeFallback).onChange(async (value) => {
+					this.plugin.settings.useDeviceCodeFallback = value;
+					await this.plugin.saveSettings();
+				})
+			);
+
+		// Personal accounts keep the optional override under Advanced.
 		if (this.plugin.settings.accountType === 'personal') {
 			new Setting(containerEl)
 				.setName(t('settings.advanced.customClientId.toggleName'))

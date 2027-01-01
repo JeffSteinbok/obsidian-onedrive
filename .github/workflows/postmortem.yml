@@ -7,8 +7,8 @@
 
 name: Bug-Fix Postmortem
 
-# When a bug-fix PR is merged, open a tracking issue for the Puppets postmortem profile.
-# A trusted maintainer approves the issue before Puppets assigns the coding agent.
+# When a bug-fix PR is merged, open a postmortem tracking issue.
+# A trusted maintainer reviews the issue before a coding agent works on it.
 #
 # Can also be dispatched manually for a specific PR (backfill / re-run).
 
@@ -113,8 +113,8 @@ jobs:
               ``,
               `---`,
               ``,
-              `Apply \`puppets:approved\` after reviewing this tracking issue. Puppets will`,
-              `then assign the coding agent using \`.puppets/prompts/postmortem.md\`.`,
+              `After reviewing this tracking issue, have Steward run the postmortem`,
+              `with \`.github/skills/postmortem/prompt.md\`.`,
               ``,
               `_Automated by \`.github/workflows/postmortem.yml\`._`,
             ].join('\n');
@@ -129,8 +129,8 @@ jobs:
 
             // ---- Link back from the PR (best-effort; don't fail the job) ----
             const note =
-              `🔬 Opened postmortem #${issue.number}. Review it and apply ` +
-              `\`puppets:approved\` to start the 5-Whys analysis and hardening work.`;
+              `🔬 Opened postmortem #${issue.number}. Review it, then have Steward ` +
+              `run the 5-Whys analysis and hardening work.`;
             try {
               await github.rest.issues.createComment({
                 owner, repo, issue_number: pr.number, body: note,

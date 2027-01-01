@@ -1,6 +1,6 @@
 /**
  * OneDrive Sync Plugin for Obsidian
- * Syncs vaults with personal, work, and school OneDrive accounts using Device Code Flow
+ * Syncs vaults with personal, work, and school OneDrive accounts.
  */
 
 import { Platform, Plugin, Notice, TFile } from 'obsidian';
@@ -33,6 +33,7 @@ import {
 // Auth
 import { TokenStorage } from './auth/tokenStorage';
 import { DeviceCodeFlowClient } from './auth/deviceCodeFlow';
+import { PkceAuthClient } from './auth/pkceFlow';
 import { OneDriveAuthProvider } from './auth/authProvider';
 
 // API
@@ -49,6 +50,7 @@ import { EventManager } from './sync/eventManager';
 // UI
 import { OneDriveSettingTab } from './ui/settings';
 import { StatusBarManager, SyncStatus } from './ui/statusBar';
+import { BrowserAuthModal } from './ui/browserAuthModal';
 import { DeviceCodeModal } from './ui/authModal';
 import { FolderSelection } from './ui/folderBrowserModal';
 import { ConflictView, CONFLICT_VIEW_TYPE } from './ui/conflictView';
@@ -91,6 +93,8 @@ export default class OneDriveSyncPlugin extends Plugin {
 	// back to a different authority.
 	private deviceCodeClient?: DeviceCodeFlowClient;
 	private authenticationPromise?: Promise<void>;
+	private pkceAuth?: PkceAuthClient;
+	private browserAuthModal?: BrowserAuthModal;
 	private deviceCodeModal?: DeviceCodeModal;
 	private authProvider?: OneDriveAuthProvider;
 	private oneDriveClient?: OneDriveClient;
@@ -126,6 +130,9 @@ export default class OneDriveSyncPlugin extends Plugin {
 
 	async onload() {
 		logger.info('Loading OneDrive Sync plugin');
+		this.registerObsidianProtocolHandler('onedrive-sync-auth', (params) => {
+			void this.pkceAuth?.handleCallback(params);
+		});
 
 		// Load settings
 		await this.loadSettings();
@@ -576,13 +583,12 @@ export default class OneDriveSyncPlugin extends Plugin {
 		return this.tokenStorage.hasTokens();
 	}
 
-	private buildDeviceCodeClient(): DeviceCodeFlowClient {
+	private getOAuthConfiguration() {
 		// accountType is normalized in loadSettings(), so it is always one of the
 		// three known values here.
 		const accountType = this.settings.accountType;
-		// Personal accounts opt into a custom client ID via the toggle; work and
-		// school accounts always require one, since the bundled registration
-		// only serves personal accounts.
+		// Personal accounts opt in via the toggle; work accounts can provide an
+		// optional organization-specific registration directly.
 		const effectiveCustomClientId =
 			accountType !== 'personal' || this.settings.useCustomClientId
 				? this.settings.customClientId
@@ -596,6 +602,11 @@ export default class OneDriveSyncPlugin extends Plugin {
 
 		const scopes = resolveOAuthScopes(accountType, this.settings.accessMode);
 
+		return { endpoints, scopes, clientId };
+	}
+
+	private buildDeviceCodeClient(): DeviceCodeFlowClient {
+		const { endpoints, scopes, clientId } = this.getOAuthConfiguration();
 		return new DeviceCodeFlowClient(endpoints, scopes, clientId);
 	}
 
@@ -683,8 +694,11 @@ export default class OneDriveSyncPlugin extends Plugin {
 			const flow = this.runAuthentication().finally(() => {
 				if (this.authenticationPromise === flow) {
 					this.authenticationPromise = undefined;
+					this.browserAuthModal?.close();
+					this.browserAuthModal = undefined;
 					this.deviceCodeModal?.close();
 					this.deviceCodeModal = undefined;
+					this.pkceAuth = undefined;
 				}
 			});
 			this.authenticationPromise = flow;
@@ -694,7 +708,11 @@ export default class OneDriveSyncPlugin extends Plugin {
 
 	private cancelAuthentication(): void {
 		this.deviceCodeClient?.cancelPolling();
+		this.pkceAuth?.cancel();
+		this.pkceAuth = undefined;
 		this.authenticationPromise = undefined;
+		this.browserAuthModal?.close();
+		this.browserAuthModal = undefined;
 		this.deviceCodeModal?.close();
 		this.deviceCodeModal = undefined;
 	}
@@ -705,9 +723,6 @@ export default class OneDriveSyncPlugin extends Plugin {
 		logger.info('Starting authentication flow');
 
 		try {
-			if (this.settings.accountType !== 'personal' && !this.settings.customClientId?.trim()) {
-				throw new Error(t('notices.auth.customClientIdRequired'));
-			}
 			if (this.settings.accountType === 'tenant' && !this.settings.tenantId?.trim()) {
 				throw new Error(t('notices.auth.tenantIdRequired'));
 			}
@@ -717,33 +732,44 @@ export default class OneDriveSyncPlugin extends Plugin {
 			this.deviceCodeClient = client;
 			logger.info(`Authenticating with access mode: ${this.settings.accessMode}`);
 
-			let modalClosed = false;
-			let userCompleted = false;
-
-			const tokenPromise = client.authenticate(
-				(userCode, verificationUri) => {
-					if (this.unloaded || client !== this.deviceCodeClient) return;
-					// Show device code modal
-					this.deviceCodeModal = new DeviceCodeModal(
-						this.app,
-						userCode,
-						verificationUri,
-						() => {
-							userCompleted = true;
-						},
-						() => {
-							modalClosed = true;
+			let tokenPromise: ReturnType<DeviceCodeFlowClient['authenticate']>;
+			if (this.settings.useDeviceCodeFallback) {
+				let modalClosed = false;
+				let userCompleted = false;
+				tokenPromise = client.authenticate(
+					(userCode, verificationUri) => {
+						if (this.unloaded || client !== this.deviceCodeClient) return;
+						this.deviceCodeModal = new DeviceCodeModal(
+							this.app,
+							userCode,
+							verificationUri,
+							() => {
+								userCompleted = true;
+							},
+							() => {
+								modalClosed = true;
+							}
+						);
+						this.deviceCodeModal.open();
+					},
+					() => {
+						if (modalClosed && !userCompleted) {
+							throw new Error('Authentication cancelled by user');
 						}
-					);
-					this.deviceCodeModal.open();
-				},
-				() => {
-					// Polling callback - user hasn't completed yet
-					if (modalClosed && !userCompleted) {
-						throw new Error('Authentication cancelled by user');
 					}
-				}
-			);
+				);
+			} else {
+				const { endpoints, scopes, clientId } = this.getOAuthConfiguration();
+				const pkce = new PkceAuthClient(endpoints, scopes, clientId);
+				this.pkceAuth = pkce;
+				tokenPromise = pkce.authenticate((authorizationUrl) => {
+					if (this.unloaded || client !== this.deviceCodeClient) return;
+					this.browserAuthModal = new BrowserAuthModal(this.app, authorizationUrl, () =>
+						pkce.cancel()
+					);
+					this.browserAuthModal.open();
+				});
+			}
 
 			// Wait for authentication to complete
 			const tokenResponse = await tokenPromise;
@@ -804,7 +830,7 @@ export default class OneDriveSyncPlugin extends Plugin {
 	async disconnect(): Promise<void> {
 		logger.info('Disconnecting from OneDrive');
 
-		// Cancel any in-progress auth polling
+		// Cancel any in-progress authentication.
 		this.cancelAuthentication();
 		this.deviceCodeClient = undefined;
 
@@ -1108,6 +1134,13 @@ export default class OneDriveSyncPlugin extends Plugin {
 		return this.oneDriveClient.listAppFoldersForPicker(path);
 	}
 
+	async createAppFolderForPicker(path: string, name: string): Promise<void> {
+		if (!this.oneDriveClient || this.settings.accessMode !== OneDriveAccessMode.APP_FOLDER) {
+			throw new Error('Not connected in App Folder mode');
+		}
+		await this.oneDriveClient.createFolder(path, name, false);
+	}
+
 	/**
 	 * Called when the user selects a new subfolder within App Folder mode.
 	 * Stores settings, clears stale sync state, and reconfigures components.
@@ -1380,9 +1413,6 @@ export default class OneDriveSyncPlugin extends Plugin {
 	 * - accountType is one of the three known values (`Object.assign` copies a
 	 *   null or bogus value straight over the default)
 	 * - tenantId and customClientId are trimmed, or undefined when blank
-	 * - work/school and tenant accounts are never left in App Folder mode, which
-	 *   Entra does not offer them — the dropdown hides the option, so a stored
-	 *   value would otherwise show one thing and request another
 	 */
 	normalizeIdentitySettings(): void {
 		const validAccountTypes: AccountType[] = ['personal', 'work-school', 'tenant'];
@@ -1392,14 +1422,6 @@ export default class OneDriveSyncPlugin extends Plugin {
 
 		this.settings.tenantId = this.settings.tenantId?.trim() || undefined;
 		this.settings.customClientId = this.settings.customClientId?.trim() || undefined;
-
-		if (
-			this.settings.accountType !== 'personal' &&
-			this.settings.accessMode === OneDriveAccessMode.APP_FOLDER
-		) {
-			logger.info('App Folder mode is unavailable for this account type — using Full Access');
-			this.settings.accessMode = OneDriveAccessMode.FULL_ACCESS;
-		}
 	}
 
 	/**

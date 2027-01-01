@@ -27,7 +27,7 @@
  * ```
  *
  * ## Why custom instead of MSAL?
- * See deviceCodeFlow.ts for detailed explanation. TL;DR: MSAL requires Node.js
+ * See deviceCodeFlow.ts for detailed explanation. TL;DR: MSAL Node requires Node.js
  * APIs not available on iOS/Android, so we implement OAuth manually using
  * Obsidian's cross-platform requestUrl() API.
  *

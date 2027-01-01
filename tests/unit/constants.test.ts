@@ -83,21 +83,22 @@ describe('resolveOAuthScopes', () => {
 		);
 	});
 
-	it('never requests the app folder scope for work/school or tenant accounts', () => {
-		expect(resolveOAuthScopes('work-school', OneDriveAccessMode.APP_FOLDER)).toEqual(
+	it.each(['work-school', 'tenant'] as const)(
+		'requests only app folder file access for %s accounts in App Folder mode',
+		(accountType) => {
+			const scopes = resolveOAuthScopes(accountType, OneDriveAccessMode.APP_FOLDER);
+			expect(scopes).toEqual(OAUTH_SCOPES_APP_FOLDER);
+			expect(scopes).not.toContain('Files.ReadWrite.All');
+		}
+	);
+
+	it('keeps the work/school full access scope for shared folders', () => {
+		expect(resolveOAuthScopes('work-school', OneDriveAccessMode.FULL_ACCESS)).toEqual(
 			OAUTH_SCOPES_WORK_SCHOOL
 		);
 		expect(resolveOAuthScopes('tenant', OneDriveAccessMode.FULL_ACCESS)).toEqual(
 			OAUTH_SCOPES_WORK_SCHOOL
 		);
-		expect(resolveOAuthScopes('work-school', OneDriveAccessMode.APP_FOLDER)).not.toContain(
-			'Files.ReadWrite.AppFolder'
-		);
-	});
-
-	it('requests a scope that covers shared folders for work/school accounts', () => {
-		// Work/school accounts are forced into Full Access mode, which exposes the
-		// shared-folder browser — that reads other drives.
 		expect(resolveOAuthScopes('work-school', OneDriveAccessMode.FULL_ACCESS)).toContain(
 			'Files.ReadWrite.All'
 		);

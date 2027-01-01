@@ -6,7 +6,7 @@
 
 ![Social Preview](socialPreview.png)
 
-Sync your Obsidian vault with **OneDrive**. Zero-config for personal Microsoft accounts; work and school (Entra ID) accounts are also supported with a one-time app registration. Mobile-friendly, battery-efficient.
+Sync your Obsidian vault with **OneDrive**. Personal Microsoft and work or school (Entra ID) accounts can use the bundled app registration; organizational policies may require consent or a custom registration. Mobile-friendly, battery-efficient.
 
 📖 [How It Works](docs/HOW_IT_WORKS.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) · [Advanced Usage](docs/ADVANCED.md) · [Development](docs/DEVELOPMENT.md)
 
@@ -19,8 +19,8 @@ Sync your Obsidian vault with **OneDrive**. Zero-config for personal Microsoft a
 ## ✨ Features
 
 - **Zero-Configuration for Personal Accounts** — No Azure AD app registration needed. Just click connect and authenticate.
-- **Work and School Accounts** — Entra ID (Microsoft 365 Business/Enterprise) accounts are supported with your own app registration. See [Advanced Usage](docs/ADVANCED.md#account-types).
-- **Mobile-First** — Device Code Flow works on iOS and Android with no redirects.
+- **Work and School Accounts** — Entra ID (Microsoft 365 Business/Enterprise) accounts are supported, subject to your organization's consent and policies. See [Advanced Usage](docs/ADVANCED.md#account-types).
+- **Browser Sign-in** — OAuth authorization code with PKCE; device-code sign-in is an optional fallback.
 - **Automatic Sync** — Syncs on local file changes and checks for OneDrive changes every 5 minutes by default.
 - **Bidirectional** — Automatic two-way sync with configurable conflict resolution.
 - **Two Access Modes** — App Folder (secure, isolated) or Full Access (shareable, flexible location).
@@ -60,12 +60,11 @@ Sync your Obsidian vault with **OneDrive**. Zero-config for personal Microsoft a
 ## 🔧 Setup
 
 1. Settings → OneDrive Sync → **Connect to OneDrive**
-2. Enter the displayed code at [microsoft.com/devicelogin](https://microsoft.com/devicelogin)
-3. Sign in and grant permissions
-4. Done — your vault syncs automatically!
+2. Open the browser, sign in, and grant permissions. **Copy URL** lets you use another browser on the same device.
+3. Return to the same Obsidian vault and select the sync folder
 
 > [!NOTE]
-> Signing in with a work or school (Entra ID) account? Set **Account type** in settings first — see [Account Types](docs/ADVANCED.md#account-types) for the one-time app registration these accounts require.
+> Signing in with a work or school (Entra ID) account? Set **Account type** in settings first. Your organization may require administrator consent; see [Account Types](docs/ADVANCED.md#account-types).
 
 ### Configuration
 
@@ -134,6 +133,9 @@ Create a `.syncIgnore` file at your vault root to exclude files/folders from syn
 
 To switch modes: Settings → OneDrive Sync → Access Mode, then disconnect and reconnect.
 
+In App Folder mode, use **Browse** under the sync folder setting to create a new folder
+at the current location. Select the folder separately to use it for sync.
+
 ## 👥 Sharing Your Vault (Full Access Mode)
 
 1. Enable **Full Access** mode and set your sync folder path (e.g., `/Documents/MyVault`)
@@ -148,7 +150,7 @@ To switch modes: Settings → OneDrive Sync → Access Mode, then disconnect and
 
 This plugin is designed with mobile as a **primary target**:
 
-- **Device Code Flow** — no custom URL schemes or redirects needed
+- **Browser sign-in** — returns to Obsidian through its URL scheme. Device-code sign-in is available under Advanced.
 - **Automatic Sync** — local file changes and periodic checks can trigger sync. Both triggers are configurable.
 - **iOS**: Use Safari to complete authentication
 - **Android**: Use Chrome or your default browser

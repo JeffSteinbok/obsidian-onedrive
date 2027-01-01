@@ -42,6 +42,140 @@ const findGroup = (definitions: Definition[], heading: string) => {
 
 const isVisible = (definition: Definition) => definition.visible?.() ?? true;
 
+describe('OneDriveSettingTab access mode', () => {
+	it.each(['work-school', 'tenant'] as const)(
+		'offers App Folder mode for %s accounts',
+		(accountType) => {
+			const tab = createTab({ accountType, accessMode: OneDriveAccessMode.APP_FOLDER }, false);
+			const group = findGroup(
+				tab.getSettingDefinitions() as Definition[],
+				t('settings.auth.heading')
+			);
+			const accessMode = group.items?.find(
+				(item) => item.name === t('settings.auth.accessMode.name')
+			);
+			const dropdown = {
+				addOption: vi.fn().mockReturnThis(),
+				setValue: vi.fn().mockReturnThis(),
+				onChange: vi.fn().mockReturnThis(),
+			};
+			const setting = {
+				setName: vi.fn().mockReturnThis(),
+				setDesc: vi.fn().mockReturnThis(),
+				addDropdown(render: (control: typeof dropdown) => void) {
+					render(dropdown);
+					return this;
+				},
+			};
+			accessMode?.render?.(setting as unknown as Setting);
+
+			expect(dropdown.addOption).toHaveBeenCalledWith(
+				OneDriveAccessMode.APP_FOLDER,
+				t('settings.auth.accessMode.appFolder')
+			);
+			expect(dropdown.setValue).toHaveBeenCalledWith(OneDriveAccessMode.APP_FOLDER);
+		}
+	);
+});
+
+describe('OneDriveSettingTab account type', () => {
+	it.each(['work-school', 'tenant'] as const)(
+		'displays %s as Work or school without changing saved identity',
+		(accountType) => {
+			const tab = createTab({ accountType, tenantId: 'example.onmicrosoft.com' }, true);
+			const group = findGroup(
+				tab.getSettingDefinitions() as Definition[],
+				t('settings.auth.heading')
+			);
+			const account = group.items?.find(
+				(item) => item.name === t('settings.auth.accountType.name')
+			);
+			const dropdown = {
+				addOption: vi.fn().mockReturnThis(),
+				setValue: vi.fn().mockReturnThis(),
+				onChange: vi.fn().mockReturnThis(),
+			};
+			const setting = {
+				setName: vi.fn().mockReturnThis(),
+				setDesc: vi.fn().mockReturnThis(),
+				addDropdown(render: (control: typeof dropdown) => void) {
+					render(dropdown);
+					return this;
+				},
+			};
+			account?.render?.(setting as unknown as Setting);
+
+			expect(dropdown.addOption).toHaveBeenCalledTimes(2);
+			expect(dropdown.setValue).toHaveBeenCalledWith('work-school');
+			expect(tab.plugin.settings.accountType).toBe(accountType);
+		}
+	);
+
+	it('shows optional tenant configuration for custom and existing tenant registrations', () => {
+		const tab = createTab({ accountType: 'work-school' }, false);
+		const group = findGroup(
+			tab.getSettingDefinitions() as Definition[],
+			t('settings.auth.heading')
+		);
+		const client = group.items?.find(
+			(item) => item.name === t('settings.advanced.customClientId.name')
+		);
+		const tenant = group.items?.find(
+			(item) => item.name === t('settings.auth.accountType.tenantIdName')
+		);
+		expect(client && isVisible(client)).toBe(true);
+		expect(tenant && isVisible(tenant)).toBe(false);
+		tab.plugin.settings.customClientId = 'custom-client';
+		expect(tenant && isVisible(tenant)).toBe(true);
+		tab.plugin.settings.customClientId = undefined;
+		tab.plugin.settings.accountType = 'tenant';
+		expect(tenant && isVisible(tenant)).toBe(true);
+	});
+
+	it('updates the work authority when an optional tenant ID is added or cleared', async () => {
+		const tab = createTab({ accountType: 'work-school', customClientId: 'custom-client' }, false);
+		const group = findGroup(
+			tab.getSettingDefinitions() as Definition[],
+			t('settings.auth.heading')
+		);
+		const tenant = group.items?.find(
+			(item) => item.name === t('settings.auth.accountType.tenantIdName')
+		);
+		const text = {
+			setPlaceholder: vi.fn().mockReturnThis(),
+			setValue: vi.fn().mockReturnThis(),
+			onChange: vi.fn<(callback: (value: string) => Promise<void>) => void>(),
+			inputEl: { addEventListener: vi.fn() },
+		};
+		const setting = {
+			setName: vi.fn().mockReturnThis(),
+			setDesc: vi.fn().mockReturnThis(),
+			addText(render: (control: typeof text) => void) {
+				render(text);
+				return this;
+			},
+		};
+		tenant?.render?.(setting as unknown as Setting);
+		const change = text.onChange.mock.calls[0][0];
+		await change(' example.onmicrosoft.com ');
+		expect(tab.plugin.settings.accountType).toBe('tenant');
+		expect(tab.plugin.settings.tenantId).toBe('example.onmicrosoft.com');
+		await change('');
+		expect(tab.plugin.settings.accountType).toBe('work-school');
+		expect(tab.plugin.settings.tenantId).toBeUndefined();
+	});
+});
+
+describe('OneDriveSettingTab device-code fallback', () => {
+	it('keeps fallback off by default and saves the explicit choice', async () => {
+		const tab = createTab({}, false);
+		expect(tab.getControlValue('useDeviceCodeFallback')).toBe(false);
+		await tab.setControlValue('useDeviceCodeFallback', true);
+		expect(tab.getControlValue('useDeviceCodeFallback')).toBe(true);
+		expect(tab.plugin.saveSettings).toHaveBeenCalledOnce();
+	});
+});
+
 describe('OneDriveSettingTab connection state (#208)', () => {
 	it('shows the App Folder sync folder picker when signed in but GET /me failed', () => {
 		const tab = createTab(

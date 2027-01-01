@@ -420,7 +420,11 @@ export class OneDriveClient {
 	/**
 	 * Create a folder
 	 */
-	async createFolder(folderPath: string, folderName: string): Promise<OneDriveItem> {
+	async createFolder(
+		folderPath: string,
+		folderName: string,
+		allowExisting = true
+	): Promise<OneDriveItem> {
 		logger.debug('Creating folder:', folderPath, folderName);
 
 		try {
@@ -436,8 +440,9 @@ export class OneDriveClient {
 			// with a message-text fallback for errors that don't carry one
 			const graphCode = (error as { code?: unknown })?.code;
 			if (
-				graphCode === 'nameAlreadyExists' ||
-				(error instanceof Error && error.message.includes('nameAlreadyExists'))
+				allowExisting &&
+				(graphCode === 'nameAlreadyExists' ||
+					(error instanceof Error && error.message.includes('nameAlreadyExists')))
 			) {
 				logger.debug(`Folder ${folderName} already exists`);
 				return this.getItemByPath(folderPath ? `${folderPath}/${folderName}` : folderName);
