@@ -237,6 +237,21 @@ export const en = {
 		proceed: 'Apply changes',
 	},
 	settings: {
+		about: {
+			version: 'Version {{version}}',
+			github: 'View on GitHub',
+			disclaimer: 'Unofficial plugin. Not affiliated with Microsoft or Obsidian.',
+			credit: 'Made with ♥ by Jeff Steinbok',
+		},
+		support: {
+			name: 'Support',
+			desc: 'Find help, report a problem, or copy diagnostics.',
+			docs: 'Open docs',
+			bug: 'Report a bug',
+			copy: 'Copy diagnostics',
+			copied: 'Diagnostics copied to the clipboard.',
+			copyFailed: 'Could not copy diagnostics to the clipboard.',
+		},
 		auth: {
 			heading: 'Authentication',
 			accountType: {
@@ -421,14 +436,11 @@ export const en = {
 			},
 			customClientId: {
 				toggleName: 'Use custom client ID',
-				toggleDesc:
-					'Use your own Azure AD app registration. See the README for setup instructions.',
+				toggleDesc: 'Use your own Azure AD app registration.',
 				name: 'Custom client ID',
 				desc: 'Optional: your Azure AD application (client) ID. Leave blank to use the default.',
 				requiredNote: ' Required for work and school accounts.',
-				helpPrefix: 'See ',
 				helpLink: 'Custom Client ID setup guide',
-				helpSuffix: ' in the README.',
 			},
 		},
 		experimental: {

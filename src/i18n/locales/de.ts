@@ -235,6 +235,21 @@ export const de = {
 		remainingSamples: '... und {{count}} mehr.',
 	},
 	settings: {
+		about: {
+			version: 'Version {{version}}',
+			github: 'Auf GitHub ansehen',
+			disclaimer: 'Inoffizielles Plugin. Keine Verbindung zu Microsoft oder Obsidian.',
+			credit: 'Mit ♥ von Jeff Steinbok entwickelt',
+		},
+		support: {
+			name: 'Support',
+			desc: 'Hier finden Sie Hilfe, können ein Problem melden oder Diagnosedaten kopieren.',
+			docs: 'Dokumentation öffnen',
+			bug: 'Fehler melden',
+			copy: 'Diagnosedaten kopieren',
+			copied: 'Diagnosedaten in die Zwischenablage kopiert.',
+			copyFailed: 'Diagnosedaten konnten nicht in die Zwischenablage kopiert werden.',
+		},
 		auth: {
 			heading: 'Authentifizierung',
 			accountType: {
@@ -424,14 +439,11 @@ export const de = {
 			},
 			customClientId: {
 				toggleName: 'Benutzerdefinierte Client-ID verwenden',
-				toggleDesc:
-					'Verwenden Sie Ihre eigene Azure AD-App-Registrierung. Siehe README für Einrichtungsanweisungen.',
+				toggleDesc: 'Verwenden Sie Ihre eigene Azure AD-App-Registrierung.',
 				name: 'Benutzerdefinierte Client-ID',
 				desc: 'Optional: Azure AD-Anwendungs-(Client-)ID. Leer lassen für den Standard.',
-				helpPrefix: 'Siehe ',
 				requiredNote: ' Für Geschäfts- und Schulkonten erforderlich.',
 				helpLink: 'Anleitung zur Einrichtung einer benutzerdefinierten Client-ID',
-				helpSuffix: ' im README.',
 			},
 		},
 		experimental: {

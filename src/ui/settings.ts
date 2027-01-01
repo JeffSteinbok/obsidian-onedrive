@@ -4,10 +4,13 @@
 
 import {
 	App,
+	apiVersion,
+	Platform,
 	Plugin,
 	PluginSettingTab,
 	requireApiVersion,
 	Setting,
+	SettingGroup,
 	Notice,
 	type PluginManifest,
 	type TextComponent,
@@ -26,8 +29,40 @@ import { DEFAULT_ONEDRIVE_CLIENT_ID } from '../constants';
 import { FolderBrowserModal, FolderSelection } from './folderBrowserModal';
 import type { SyncStatusInfo } from '../main';
 import { SyncStatus } from './statusBar';
+import { GITHUB_MARK } from './githubMark';
 import { t } from '../i18n';
 import type { AdditionalSyncFolderValidation } from '../utils/pathUtils';
+
+const REPOSITORY = 'https://github.com/JeffSteinbok/obsidian-onedrive';
+const DOCS = `${REPOSITORY}/blob/main/docs`;
+const EXTERNAL_LINK = { target: '_blank', rel: 'noopener noreferrer' };
+
+function clientIdHelp(description: string): DocumentFragment {
+	return createFragment((fragment) => {
+		fragment.appendText(`${description} `);
+		fragment.createEl('a', {
+			text: t('settings.advanced.customClientId.helpLink'),
+			href: `${DOCS}/ADVANCED.md#custom-client-id`,
+			attr: EXTERNAL_LINK,
+		});
+	});
+}
+
+function diagnosticVersion(version: string): string {
+	return typeof version === 'string' &&
+		/^\d{1,5}\.\d{1,5}\.\d{1,5}(?:-beta\.\d{1,5})?$/.test(version)
+		? version
+		: 'unknown';
+}
+
+function diagnosticPlatform(): string {
+	if (Platform.isIosApp) return 'iOS';
+	if (Platform.isAndroidApp) return 'Android';
+	if (Platform.isMacOS) return 'macOS';
+	if (Platform.isWin) return 'Windows';
+	if (Platform.isLinux) return 'Linux';
+	return 'unknown';
+}
 
 const CONFLICT_RESOLUTION_VALUES = Object.values(ConflictResolutionStrategy);
 const NOTIFICATION_LEVEL_VALUES: readonly PluginSettings['notificationLevel'][] = [
@@ -103,6 +138,7 @@ interface OneDrivePlugin extends Plugin {
  */
 export class OneDriveSettingTab extends PluginSettingTab {
 	plugin: OneDrivePlugin;
+	private experimentalOpen = false;
 
 	constructor(app: App, plugin: OneDrivePlugin) {
 		super(app, plugin);
@@ -115,6 +151,11 @@ export class OneDriveSettingTab extends PluginSettingTab {
 		}
 
 		return [
+			{
+				name: this.plugin.manifest.name,
+				searchable: false,
+				render: (setting) => this.renderAbout(setting),
+			},
 			{
 				type: 'group',
 				heading: t('settings.auth.heading'),
@@ -399,8 +440,24 @@ export class OneDriveSettingTab extends PluginSettingTab {
 						},
 					},
 					{
+						name: t('settings.experimental.skipFolderChecks.name'),
+						desc: t('settings.experimental.skipFolderChecks.desc'),
+						control: {
+							type: 'toggle',
+							key: 'experimental.skipFolderChecks',
+						},
+					},
+					{
+						name: t('settings.experimental.useAtomicMoves.name'),
+						desc: t('settings.experimental.useAtomicMoves.desc'),
+						control: {
+							type: 'toggle',
+							key: 'experimental.useAtomicMoves',
+						},
+					},
+					{
 						name: t('settings.advanced.customClientId.toggleName'),
-						desc: t('settings.advanced.customClientId.toggleDesc'),
+						desc: clientIdHelp(t('settings.advanced.customClientId.toggleDesc')),
 						visible: () => this.plugin.settings.accountType === 'personal',
 						control: {
 							type: 'toggle',
@@ -423,33 +480,39 @@ export class OneDriveSettingTab extends PluginSettingTab {
 			},
 			{
 				type: 'group',
-				heading: t('settings.experimental.heading'),
+				id: 'experimental',
 				items: [
 					{
-						name: t('settings.experimental.skipFolderChecks.name'),
-						desc: t('settings.experimental.skipFolderChecks.desc'),
-						control: {
-							type: 'toggle',
-							key: 'experimental.skipFolderChecks',
+						name: t('settings.experimental.heading'),
+						desc: t('settings.experimental.description'),
+						// Collapsed controls are excluded from Obsidian's settings search.
+						aliases: [
+							t('settings.experimental.maxConcurrentOperations.name'),
+							t('settings.experimental.pullOnlyMode.name'),
+						],
+						render: (setting) => {
+							setting.nameEl.empty();
+							setting.descEl.empty();
+							const details = this.experimentalDisclosure(setting.nameEl, () =>
+								this.refreshDomState()
+							);
+							details.createDiv({
+								cls: 'setting-item-description',
+								text: t('settings.experimental.description'),
+							});
 						},
 					},
 					{
 						name: t('settings.experimental.maxConcurrentOperations.name'),
+						visible: () => this.experimentalOpen,
 						desc: t('settings.experimental.maxConcurrentOperations.desc'),
 						render: (setting) => {
 							this.renderMaxConcurrentOperationsSetting(setting);
 						},
 					},
 					{
-						name: t('settings.experimental.useAtomicMoves.name'),
-						desc: t('settings.experimental.useAtomicMoves.desc'),
-						control: {
-							type: 'toggle',
-							key: 'experimental.useAtomicMoves',
-						},
-					},
-					{
 						name: t('settings.experimental.pullOnlyMode.name'),
+						visible: () => this.experimentalOpen,
 						desc: t('settings.experimental.pullOnlyMode.desc'),
 						control: {
 							type: 'toggle',
@@ -457,6 +520,11 @@ export class OneDriveSettingTab extends PluginSettingTab {
 						},
 					},
 				],
+			},
+			{
+				name: t('settings.support.name'),
+				desc: t('settings.support.desc'),
+				render: (setting) => this.renderSupport(setting),
 			},
 		];
 	}
@@ -597,11 +665,77 @@ export class OneDriveSettingTab extends PluginSettingTab {
 		containerEl.empty();
 
 		// Sections in logical order
+		new SettingGroup(containerEl).addSetting((setting) => this.renderAbout(setting));
 		this.displayAuthSection(containerEl);
 		this.displaySyncFolderSection(containerEl);
 		this.displaySyncSection(containerEl);
 		this.displayAdvancedSection(containerEl);
 		this.displayExperimentalSection(containerEl);
+		new SettingGroup(containerEl).addSetting((setting) => this.renderSupport(setting));
+	}
+
+	private renderAbout(setting: Setting): void {
+		const { name, version } = this.plugin.manifest;
+		setting
+			.setClass('onedrive-settings-about')
+			.setName(name)
+			.setDesc(t('settings.about.version', { version }));
+		const link = setting.descEl.createEl('a', {
+			cls: 'onedrive-settings-github',
+			href: REPOSITORY,
+			attr: EXTERNAL_LINK,
+		});
+		link
+			.createSvg('svg', {
+				attr: { viewBox: '0 0 16 16', fill: 'currentColor', 'aria-hidden': 'true' },
+			})
+			.createSvg('path', { attr: { d: GITHUB_MARK } });
+		link.appendText(t('settings.about.github'));
+		setting.descEl.createDiv({ text: t('settings.about.disclaimer') });
+		setting.descEl.createDiv({ text: t('settings.about.credit') });
+	}
+
+	private renderSupport(setting: Setting): void {
+		setting
+			.setClass('onedrive-settings-support')
+			.setName(t('settings.support.name'))
+			.setDesc(t('settings.support.desc'));
+		setting.controlEl.createEl('a', {
+			text: t('settings.support.docs'),
+			href: `${DOCS}/TROUBLESHOOTING.md`,
+			cls: 'external-link',
+			attr: EXTERNAL_LINK,
+		});
+		setting.controlEl.createEl('a', {
+			text: t('settings.support.bug'),
+			href: `${REPOSITORY}/issues/new?template=bug_report.yml`,
+			cls: 'external-link',
+			attr: EXTERNAL_LINK,
+		});
+		setting.addButton((button) =>
+			button.setButtonText(t('settings.support.copy')).onClick(() => this.copyDiagnostics())
+		);
+	}
+
+	private async copyDiagnostics(): Promise<void> {
+		try {
+			// Only fixed labels and validated scalar values may leave the plugin.
+			// Progress messages, for example, can contain vault paths.
+			const { status } = this.plugin.getSyncStatusInfo();
+			const state = isOneOf(status, Object.values(SyncStatus)) ? status : 'unknown';
+			await navigator.clipboard.writeText(
+				[
+					`Plugin version: ${diagnosticVersion(this.plugin.manifest.version)}`,
+					`Obsidian version: ${diagnosticVersion(apiVersion)}`,
+					`Platform: ${diagnosticPlatform()}`,
+					`Sync state: ${state}`,
+				].join('\n')
+			);
+		} catch {
+			new Notice(t('settings.support.copyFailed'));
+			return;
+		}
+		new Notice(t('settings.support.copied'));
 	}
 
 	private supportsDeclarativeSettings(): boolean {
@@ -1039,7 +1173,7 @@ export class OneDriveSettingTab extends PluginSettingTab {
 	private renderCustomClientIdSetting(setting: Setting): void {
 		setting
 			.setName(t('settings.advanced.customClientId.name'))
-			.setDesc(t('settings.advanced.customClientId.desc'))
+			.setDesc(clientIdHelp(t('settings.advanced.customClientId.desc')))
 			.addText((text) => {
 				text
 					.setPlaceholder(DEFAULT_ONEDRIVE_CLIENT_ID)
@@ -1050,14 +1184,6 @@ export class OneDriveSettingTab extends PluginSettingTab {
 					});
 				this.invalidateCredentialsOnCommit(text, () => this.plugin.settings.customClientId);
 			});
-
-		setting.descEl.appendText(` ${t('settings.advanced.customClientId.helpPrefix')}`);
-		setting.descEl.createEl('a', {
-			text: t('settings.advanced.customClientId.helpLink'),
-			href: 'https://github.com/jeffsteinbok/obsidian-onedrive#custom-client-id',
-			attr: { target: '_blank' },
-		});
-		setting.descEl.appendText(` ${t('settings.advanced.customClientId.helpSuffix')}`);
 	}
 
 	private renderMaxConcurrentOperationsSetting(setting: Setting): void {
@@ -1380,11 +1506,35 @@ export class OneDriveSettingTab extends PluginSettingTab {
 				})
 			);
 
+		// Skip folder existence checks
+		new Setting(containerEl)
+			.setName(t('settings.experimental.skipFolderChecks.name'))
+			.setDesc(t('settings.experimental.skipFolderChecks.desc'))
+			.addToggle((toggle) =>
+				toggle
+					.setValue(this.plugin.getExperimentalSetting('skipFolderChecks'))
+					.onChange(async (value) => {
+						await this.saveExperimentalSetting('skipFolderChecks', value);
+					})
+			);
+
+		// Use atomic moves
+		new Setting(containerEl)
+			.setName(t('settings.experimental.useAtomicMoves.name'))
+			.setDesc(t('settings.experimental.useAtomicMoves.desc'))
+			.addToggle((toggle) =>
+				toggle
+					.setValue(this.plugin.getExperimentalSetting('useAtomicMoves'))
+					.onChange(async (value) => {
+						await this.saveExperimentalSetting('useAtomicMoves', value);
+					})
+			);
+
 		// Personal accounts keep the optional override under Advanced.
 		if (this.plugin.settings.accountType === 'personal') {
 			new Setting(containerEl)
 				.setName(t('settings.advanced.customClientId.toggleName'))
-				.setDesc(t('settings.advanced.customClientId.toggleDesc'))
+				.setDesc(clientIdHelp(t('settings.advanced.customClientId.toggleDesc')))
 				.addToggle((toggle) =>
 					toggle.setValue(this.plugin.settings.useCustomClientId).onChange(async (value) => {
 						this.plugin.settings.useCustomClientId = value;
@@ -1414,43 +1564,28 @@ export class OneDriveSettingTab extends PluginSettingTab {
 		}
 	}
 
-	/**
-	 * Display experimental settings section
-	 */
-	private displayExperimentalSection(containerEl: HTMLElement): void {
-		// Create collapsible details element
+	private experimentalDisclosure(
+		containerEl: HTMLElement,
+		onToggle?: () => void
+	): HTMLDetailsElement {
 		const detailsEl = containerEl.createEl('details', { cls: 'onedrive-experimental-section' });
-		const summaryEl = detailsEl.createEl('summary');
-		new Setting(summaryEl).setName(t('settings.experimental.heading')).setHeading();
+		detailsEl.open = this.experimentalOpen;
+		detailsEl.createEl('summary', { text: t('settings.experimental.heading') });
+		detailsEl.addEventListener('toggle', () => {
+			if (this.experimentalOpen === detailsEl.open) return;
+			this.experimentalOpen = detailsEl.open;
+			onToggle?.();
+		});
+		return detailsEl;
+	}
+
+	private displayExperimentalSection(containerEl: HTMLElement): void {
+		const detailsEl = this.experimentalDisclosure(containerEl);
 
 		// Description as a proper setting item (no name, just desc)
 		new Setting(detailsEl).setDesc(t('settings.experimental.description'));
 
-		// Skip folder existence checks
-		new Setting(detailsEl)
-			.setName(t('settings.experimental.skipFolderChecks.name'))
-			.setDesc(t('settings.experimental.skipFolderChecks.desc'))
-			.addToggle((toggle) =>
-				toggle
-					.setValue(this.plugin.getExperimentalSetting('skipFolderChecks'))
-					.onChange(async (value) => {
-						await this.saveExperimentalSetting('skipFolderChecks', value);
-					})
-			);
-
 		this.renderMaxConcurrentOperationsSetting(new Setting(detailsEl));
-
-		// Use atomic moves
-		new Setting(detailsEl)
-			.setName(t('settings.experimental.useAtomicMoves.name'))
-			.setDesc(t('settings.experimental.useAtomicMoves.desc'))
-			.addToggle((toggle) =>
-				toggle
-					.setValue(this.plugin.getExperimentalSetting('useAtomicMoves'))
-					.onChange(async (value) => {
-						await this.saveExperimentalSetting('useAtomicMoves', value);
-					})
-			);
 
 		// Pull-only mode
 		new Setting(detailsEl)

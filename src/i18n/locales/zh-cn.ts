@@ -217,6 +217,21 @@ export const zhCn = {
 		remainingSamples: '... 以及另外 {{count}} 项。',
 	},
 	settings: {
+		about: {
+			version: '版本 {{version}}',
+			github: '在 GitHub 上查看',
+			disclaimer: '非官方插件，与 Microsoft 或 Obsidian 无关联。',
+			credit: '由 Jeff Steinbok 用 ♥ 制作',
+		},
+		support: {
+			name: '支持',
+			desc: '获取帮助、报告问题或复制诊断信息。',
+			docs: '打开文档',
+			bug: '报告错误',
+			copy: '复制诊断信息',
+			copied: '诊断信息已复制到剪贴板。',
+			copyFailed: '无法将诊断信息复制到剪贴板。',
+		},
 		auth: {
 			heading: '授权',
 			accountType: {
@@ -401,13 +416,11 @@ export const zhCn = {
 			},
 			customClientId: {
 				toggleName: '使用自定义客户端 ID',
-				toggleDesc: '使用你自己的 Azure AD 应用注册信息。设置方法见 README。',
+				toggleDesc: '使用你自己的 Azure AD 应用注册信息。',
 				name: '自定义客户端 ID',
 				requiredNote: '（工作或学校账户为必填项）',
 				desc: '可选：Azure AD 应用程序（客户端）ID。留空以使用默认值。',
-				helpPrefix: '查看 README 中的 ',
 				helpLink: '自定义客户端 ID 设置指南',
-				helpSuffix: '。',
 			},
 		},
 		experimental: {

@@ -227,6 +227,21 @@ export const ja = {
 		remainingSamples: '... 他 {{count}} 件',
 	},
 	settings: {
+		about: {
+			version: 'バージョン {{version}}',
+			github: 'GitHub で表示',
+			disclaimer: '非公式プラグインです。Microsoft および Obsidian とは関係ありません。',
+			credit: 'Jeff Steinbok が ♥ を込めて制作',
+		},
+		support: {
+			name: 'サポート',
+			desc: 'ヘルプの閲覧、問題の報告、診断情報のコピーができます。',
+			docs: 'ドキュメントを開く',
+			bug: '不具合を報告',
+			copy: '診断情報をコピー',
+			copied: '診断情報をクリップボードにコピーしました。',
+			copyFailed: '診断情報をクリップボードにコピーできませんでした。',
+		},
 		auth: {
 			heading: '認証',
 			accountType: {
@@ -412,13 +427,11 @@ export const ja = {
 			},
 			customClientId: {
 				toggleName: 'カスタムクライアントIDを使用',
-				toggleDesc: '独自のAzure ADアプリ登録を使用。セットアップ手順はREADMEを参照。',
+				toggleDesc: '独自の Azure AD アプリ登録を使用します。',
 				name: 'カスタムクライアントID',
 				desc: '任意: Azure ADアプリケーション（クライアント）ID。既定値を使用する場合は空欄。',
-				helpPrefix: '',
 				requiredNote: ' 職場または学校アカウントでは必須です。',
 				helpLink: 'カスタムクライアントIDセットアップガイド',
-				helpSuffix: 'をREADMEで参照。',
 			},
 		},
 		experimental: {
